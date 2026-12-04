@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RejectDramaModal, approveDrama } from "@/components/admin/DramaReview";
 import { LoadError, str } from "@/components/admin/helpers";
+import { DramaStatusPill, ReviewNote } from "@/components/portal/DramaStatus";
+import { RichTextEditor } from "@/components/portal/RichTextEditor";
 import {
   EpisodeVideoInput,
   UploadProgress,
@@ -16,9 +19,11 @@ import {
   type EpisodeVideoValue,
 } from "@/components/portal/EpisodeVideo";
 import { DataTable, PageHeader } from "@/components/portal/Kit";
+import { EpisodeModal } from "@/components/studio/EpisodeModals";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Feedback";
 import { Field, Input, Toggle } from "@/components/ui/Form";
+import { EpisodeReviewBadge } from "@/components/portal/EpisodeReview";
 import { OrientationBadge, OrientationPicker } from "@/components/portal/Orientation";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmModal, Modal } from "@/components/ui/Modal";
@@ -33,6 +38,7 @@ import { useEpisodeVideoUpload } from "@/lib/videoUpload";
 export default function AdminEpisodesPage() {
   const { id } = useParams<{ id: string }>();
   const { admin, common, portal } = useT();
+  const tReview = portal.episodeReview;
   const tv = portal.video;
   const tr = admin.episodes;
   const col = admin.cols;
@@ -41,10 +47,18 @@ export default function AdminEpisodesPage() {
   const { items, loading, error, reload, refresh, setItems } = useList<Episode>(`/admin/dramas/${id}/episodes`, { per_page: 500 });
   const episodes = [...items].sort((a, b) => a.number - b.number);
   const base = `/admin/dramas/${id}/episodes`;
+  const [adding, setAdding] = useState(false);
 
   const [editing, setEditing] = useState<Episode | null>(null);
-  const [form, setForm] = useState<{ title: string; video: EpisodeVideoValue; is_free: boolean; orientation: EpisodeOrientation }>({
+  const [form, setForm] = useState<{
+    title: string;
+    description: string;
+    video: EpisodeVideoValue;
+    is_free: boolean;
+    orientation: EpisodeOrientation;
+  }>({
     title: "",
+    description: "",
     video: { mode: "upload", url: "", file: null },
     is_free: false,
     orientation: "portrait",
@@ -56,13 +70,15 @@ export default function AdminEpisodesPage() {
   usePolling(items.some(isVideoPending), refresh);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<Episode | null>(null);
+  const [approving, setApproving] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const openEdit = (e: Episode) => {
     setEditing(e);
     const url = e.bunny_video_id ? "" : str(e.video_url);
     up.reset();
-    setForm({ title: str(e.title), video: { mode: url ? "url" : "upload", url, file: null }, is_free: e.is_free, orientation: e.orientation ?? "portrait" });
+    setForm({ title: str(e.title), description: str(e.description), video: { mode: url ? "url" : "upload", url, file: null }, is_free: e.is_free, orientation: e.orientation ?? "portrait" });
   };
 
   const toggleFree = async (e: Episode, is_free: boolean) => {
@@ -87,7 +103,12 @@ export default function AdminEpisodesPage() {
     if (!editing) return;
     const { mode, url, file } = form.video;
     const originalUrl = editing.bunny_video_id ? "" : str(editing.video_url);
-    const body: Record<string, unknown> = { title: form.title, is_free: form.is_free, orientation: form.orientation };
+    const body: Record<string, unknown> = {
+      title: form.title,
+      description: form.description.trim() ? form.description : null,
+      is_free: form.is_free,
+      orientation: form.orientation,
+    };
     // Only send video_url when it was edited, so a Bunny-hosted video is never clobbered.
     if (mode === "url" && url !== originalUrl) body.video_url = url || null;
     setSaving(true);
@@ -96,7 +117,7 @@ export default function AdminEpisodesPage() {
       setItems((list) =>
         list.map((x) =>
           x.id === editing.id
-            ? { ...x, title: form.title, is_free: form.is_free, orientation: form.orientation, ...("video_url" in body ? { video_url: url || null } : {}) }
+            ? { ...x, title: form.title, description: (body.description as string | null) ?? null, is_free: form.is_free, orientation: form.orientation, ...("video_url" in body ? { video_url: url || null } : {}) }
             : x,
         ),
       );
@@ -146,7 +167,43 @@ export default function AdminEpisodesPage() {
             ? `${drama.data.company?.name ?? ""} · ${plural(episodes.length, common.episodes)} · ${fmt(tr.summary, { free: drama.data.free_episodes ?? 0, coins: drama.data.coins_per_episode ?? 0 })}`
             : undefined
         }
+        actions={
+          <Button size="sm" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={16} /> {useT().studio.episodeForm.add}
+          </Button>
+        }
       />
+
+      {drama.data?.status === "pending" && (
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-primary/40 bg-primary/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <DramaStatusPill status="pending" /> {admin.dramas.reviewBanner}
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              size="sm"
+              loading={approving}
+              onClick={async () => {
+                if (!drama.data) return;
+                setApproving(true);
+                const updated = await approveDrama(drama.data, admin.dramas.approved);
+                setApproving(false);
+                if (updated) drama.mutate(() => updated);
+              }}
+            >
+              <Icon name="check" size={14} /> {admin.dramas.approve}
+            </Button>
+            <Button size="sm" variant="ghost" className="text-danger" onClick={() => setRejecting(true)}>
+              {admin.dramas.reject}
+            </Button>
+          </div>
+        </div>
+      )}
+      {drama.data?.status === "rejected" && (
+        <div className="mb-4">
+          <ReviewNote title={admin.dramas.reviewNote} note={drama.data.review_note} />
+        </div>
+      )}
 
       {error && !items.length ? (
         <LoadError onRetry={reload} />
@@ -169,6 +226,7 @@ export default function AdminEpisodesPage() {
             },
             { key: "orientation", header: "", className: "w-8", render: (e) => <OrientationBadge value={e.orientation} /> },
             { key: "video", header: col.video, render: (e) => <VideoStatusBadge episode={e} /> },
+            { key: "review", header: tReview.column, render: (e) => <EpisodeReviewBadge episode={e} /> },
             { key: "dur", header: col.duration, render: (e) => formatDuration(e.duration_seconds) },
             { key: "views", header: col.views, render: (e) => formatCompact(e.views ?? 0) },
             {
@@ -240,6 +298,17 @@ export default function AdminEpisodesPage() {
             <Field label={admin.fields.title}>
               <Input value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
             </Field>
+            <Field label={tr.description} hint={tr.descriptionHint} htmlFor="ep-description">
+              <RichTextEditor
+                id="ep-description"
+                value={form.description}
+                onChange={(description) => setForm((f) => ({ ...f, description }))}
+                maxLength={20000}
+                minRows={4}
+                adsenseHint={false}
+                disabled={saving}
+              />
+            </Field>
             <OrientationPicker value={form.orientation} onChange={(orientation) => setForm((f) => ({ ...f, orientation }))} disabled={saving} />
             <EpisodeVideoInput
               label={tr.video}
@@ -267,6 +336,22 @@ export default function AdminEpisodesPage() {
         )}
       </Modal>
 
+      <EpisodeModal
+        open={adding}
+        scope="admin"
+        onClose={() => {
+          setAdding(false);
+          refresh();
+        }}
+        dramaId={id}
+        episode={null}
+        defaultNumber={Math.max(0, ...items.map((e) => e.number ?? 0)) + 1}
+        freeEpisodes={drama.data?.free_episodes ?? 0}
+        onSaved={() => {
+          setAdding(false);
+          refresh();
+        }}
+      />
       <VideoUploadModal
         episode={uploadingRow}
         scope="admin"
@@ -275,6 +360,15 @@ export default function AdminEpisodesPage() {
         onUploaded={() => {
           setUploadingRow(null);
           refresh();
+        }}
+      />
+
+      <RejectDramaModal
+        drama={rejecting ? drama.data : null}
+        onClose={() => setRejecting(false)}
+        onRejected={(d) => {
+          setRejecting(false);
+          drama.mutate(() => d);
         }}
       />
 

@@ -4,7 +4,9 @@ import Link from "next/link";
 import { LoadError, methodLabel } from "@/components/admin/helpers";
 import { RankBarChart, TrendChart } from "@/components/portal/Charts";
 import { Card, DataTable, PageHeader, StatCard, Thumb } from "@/components/portal/Kit";
+import { Button } from "@/components/ui/Button";
 import { StatusPill } from "@/components/ui/Feedback";
+import { Icon } from "@/components/ui/Icon";
 import { useLocale, useT } from "@/i18n/client";
 import { asArray } from "@/lib/api";
 import { formatCompact, formatDate, formatMoney, formatNumber, pickNum, toSeries } from "@/lib/format";
@@ -36,11 +38,31 @@ export default function AdminDashboard() {
     value: pickNum(r, "value", "amount", "total", "revenue"),
   }));
   const topDramas = asArray<Drama & Record<string, unknown>>(data?.top_dramas);
+  const topEarning = asArray<Record<string, unknown> & { id: number; title: string; poster_url?: string | null; company?: string | null }>(
+    data?.top_earning_dramas,
+  );
   const recent = asArray<Payment>(data?.recent_payments);
+  const pendingReviews = pickNum(data ?? {}, "pending_reviews") || pickNum(t, "pending_reviews");
 
   return (
     <>
       <PageHeader title={tr.title} description={tr.description} />
+
+      {pendingReviews > 0 && (
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-primary/40 bg-primary/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-3 text-sm font-semibold">
+            <span className="grid size-9 place-items-center rounded-xl bg-primary text-white">
+              <Icon name="clock" size={18} />
+            </span>
+            <span>
+              {tr.pendingReviews}: <span className="text-lg font-extrabold">{formatNumber(pendingReviews)}</span>
+            </span>
+          </p>
+          <Button size="sm" href="/admin/reviews">
+            {tr.reviewNow} <Icon name="arrow-right" size={15} />
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard loading={loading} label={tr.totalRevenue} icon="wallet" value={formatMoney(pickNum(t, "revenue", "total_revenue"))} />
@@ -60,6 +82,38 @@ export default function AdminDashboard() {
         <Card title={tr.revenueByMethod}>
           <RankBarChart data={byMethod} loading={loading} format={(v) => formatMoney(v)} />
         </Card>
+      </div>
+
+      <div className="mt-4">
+        <h2 className="text-[15px] font-bold">{tr.topEarning}</h2>
+        <p className="mb-3 mt-0.5 text-xs text-text-muted">{tr.topEarningHint}</p>
+        <DataTable
+          loading={loading}
+          rows={topEarning}
+          rowKey={(d) => d.id}
+          empty={<p className="text-center text-sm text-text-muted">{tr.noEarnings}</p>}
+          columns={[
+            { key: "rank", header: "#", render: (d) => <span className="font-bold text-text-dim">{pickNum(d, "rank")}</span> },
+            {
+              key: "title",
+              header: col.drama,
+              render: (d) => (
+                <div className="flex items-center gap-3">
+                  <Thumb src={d.poster_url ?? undefined} alt={d.title} />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{d.title}</p>
+                    <p className="truncate text-xs text-text-dim">{d.company ?? ""}</p>
+                  </div>
+                </div>
+              ),
+            },
+            { key: "rev", header: col.revenue, render: (d) => <span className="font-bold">{formatMoney(pickNum(d, "revenue"))}</span> },
+            { key: "rev30", header: col.revenue30, render: (d) => formatMoney(pickNum(d, "revenue_30d")) },
+            { key: "share", header: col.studioShare, render: (d) => formatMoney(pickNum(d, "studio_share")) },
+            { key: "views", header: col.views, render: (d) => formatCompact(pickNum(d, "views")) },
+            { key: "ads", header: col.adUnlocks, render: (d) => formatNumber(pickNum(d, "ad_unlocks")) },
+          ]}
+        />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
@@ -83,12 +137,7 @@ export default function AdminDashboard() {
                   </div>
                 ),
               },
-              { key: "views", header: col.views, render: (d) => formatCompact(pickNum(d, "views", "period_views")) },
-              {
-                key: "rev",
-                header: col.revenue,
-                render: (d) => formatMoney(pickNum(d, "revenue", "earnings", "amount")),
-              },
+              { key: "views", header: col.views, render: (d) => formatCompact(pickNum(d, "period_views", "views")) },
             ]}
           />
         </div>

@@ -11,6 +11,7 @@ import '../features/home/home_screen.dart';
 import '../features/home/rankings_screen.dart';
 import '../features/mylist/my_list_screen.dart';
 import '../features/player/player_screen.dart';
+import '../features/portal/portal_routes.dart';
 import '../features/profile/payment_history_screen.dart';
 import '../features/profile/payment_methods_screen.dart';
 import '../features/profile/profile_screen.dart';
@@ -124,6 +125,16 @@ GoRouter buildRouter({String initialLocation = '/splash'}) => GoRouter(
           parentNavigatorKey: rootNavigatorKey,
           builder: (_, s) => VipScreen(initialSection: s.uri.queryParameters['section']),
         ),
+        ...portalRoutes().map((r) => r is GoRoute
+            ? GoRoute(
+                path: r.path,
+                parentNavigatorKey: rootNavigatorKey,
+                redirect: _requireAuth,
+                builder: r.builder,
+                pageBuilder: r.pageBuilder,
+                routes: r.routes,
+              )
+            : r),
         GoRoute(
           path: '/login',
           parentNavigatorKey: rootNavigatorKey,

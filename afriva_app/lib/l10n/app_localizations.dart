@@ -2792,6 +2792,12 @@ abstract class AppLocalizations {
   /// **'Your payment is being processed by Google Play. Your plan will start as soon as it is confirmed.'**
   String get playPending;
 
+  /// No description provided for @vipPlayComingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app payments are coming soon. The first episodes of every drama are free to watch.'**
+  String get vipPlayComingSoon;
+
   /// No description provided for @playUnavailable.
   ///
   /// In en, this message translates to:
@@ -2845,6 +2851,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your account has been deleted.'**
   String get deleteAccountDone;
+
+  /// No description provided for @aboutThisDrama.
+  ///
+  /// In en, this message translates to:
+  /// **'About this drama'**
+  String get aboutThisDrama;
+
+  /// No description provided for @showMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get showMore;
+
+  /// No description provided for @adUnlockWatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch an ad to unlock Episode {number}'**
+  String adUnlockWatch(int number);
+
+  /// No description provided for @adUnlockHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Free · {count} left today'**
+  String adUnlockHint(int count);
+
+  /// No description provided for @adNoFill.
+  ///
+  /// In en, this message translates to:
+  /// **'No ad available right now, try again later'**
+  String get adNoFill;
+
+  /// No description provided for @adNotFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch the whole ad to unlock the episode.'**
+  String get adNotFinished;
+
+  /// No description provided for @adConfirmFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm the ad yet, try again in a moment'**
+  String get adConfirmFailed;
+
+  /// No description provided for @adLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used today\'s free ad unlocks. Come back tomorrow.'**
+  String get adLimitReached;
+
+  /// No description provided for @adUnlockUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocking with ads isn\'t available right now.'**
+  String get adUnlockUnavailable;
+
+  /// No description provided for @adBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Ad'**
+  String get adBadge;
+
+  /// No description provided for @adSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip ad'**
+  String get adSkip;
+
+  /// No description provided for @adSkipIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip in {seconds}'**
+  String adSkipIn(int seconds);
 }
 
 class _AppLocalizationsDelegate

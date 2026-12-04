@@ -7,15 +7,18 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ProgressRequest;
 use App\Http\Requests\UnlockEpisodeRequest;
 use App\Http\Resources\EpisodeResource;
+use App\Models\AdReward;
 use App\Models\Drama;
 use App\Models\Episode;
 use App\Models\EpisodeUnlock;
 use App\Models\EpisodeView;
 use App\Models\User;
 use App\Models\WatchHistory;
+use App\Services\AdUnlockService;
 use App\Services\BunnyStream;
 use App\Services\EarningsService;
 use App\Services\EpisodeAccessService;
+use App\Support\Ads;
 use App\Support\Viewer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +34,7 @@ class EpisodeController extends Controller
     protected function findEpisode(int $id, string $with = 'drama.company'): Episode
     {
         $episode = Episode::with($with)->findOrFail($id);
-        if ($episode->drama->status !== 'published') {
+        if ($episode->drama->status !== 'published' || ! $episode->isLive()) {
             $user = Viewer::user();
             $canPreview = $user && ($user->isSuperAdmin() || ($user->isCompany() && $user->company_id === $episode->drama->company_id));
             if (! $canPreview) {
@@ -67,6 +70,7 @@ class EpisodeController extends Controller
                     'can_use_pack' => (bool) $pack,
                     'episodes_remaining' => (int) ($pack?->episodes_remaining ?? 0),
                     'requires_login' => $user === null,
+                    'ad_unlock' => Ads::unlockOffer($user),
                 ]]
             );
         }
@@ -78,7 +82,7 @@ class EpisodeController extends Controller
             $this->recordView($episode, $drama, $user);
         }
 
-        $siblings = Episode::where('drama_id', $drama->id)
+        $siblings = Episode::live()->where('drama_id', $drama->id)
             ->whereIn('number', [$episode->number - 1, $episode->number + 1])
             ->pluck('id', 'number');
 
@@ -145,6 +149,9 @@ class EpisodeController extends Controller
         if ($this->access->canWatch($user, $episode)) {
             return $this->ok($this->unlockPayload($episode, $user, $method, true));
         }
+        if ($method === 'ad') {
+            return $this->unlockWithAd($episode, $user);
+        }
 
         $already = DB::transaction(function () use ($episode, $drama, $user, $method) {
             $user = User::whereKey($user->id)->lockForUpdate()->first();
@@ -200,6 +207,38 @@ class EpisodeController extends Controller
         return $this->ok($this->unlockPayload($episode, $user, $method, $already));
     }
 
+    /**
+     * Rewarded ad: normally AdMob's server-side verification callback has already unlocked the episode
+     * (see AdController::admobSsv). Until it arrives this answers 409 ad_reward_pending and the app retries.
+     * With admob_ssv_required = 0 the app's word is trusted (still within the daily limit).
+     */
+    protected function unlockWithAd(Episode $episode, User $user): JsonResponse
+    {
+        if (! Ads::rewardedUnlockEnabled()) {
+            throw new ApiException(__('api.ads_disabled'), 'ads_disabled', 403);
+        }
+        $limit = fn () => new ApiException(__('api.ad_limit_reached'), 'ad_limit_reached', 429, ['ad_unlock' => Ads::unlockOffer($user)]);
+
+        if (Ads::flag('admob_ssv_required')) {
+            $rejected = AdReward::where('user_id', $user->id)->where('episode_id', $episode->id)
+                ->where('created_at', '>=', now()->subMinutes(10))->where('outcome', 'limit_reached')->exists();
+            if ($rejected || Ads::unlocksToday($user) >= Ads::int('ad_unlocks_per_day')) {
+                throw $limit();
+            }
+            throw new ApiException(__('api.ad_reward_pending'), 'ad_reward_pending', 409);
+        }
+
+        $outcome = app(AdUnlockService::class)->grant($user, $episode);
+        if ($outcome === 'limit_reached') {
+            throw $limit();
+        }
+        if ($outcome === 'disabled') {
+            throw new ApiException(__('api.ads_disabled'), 'ads_disabled', 403);
+        }
+
+        return $this->ok($this->unlockPayload($episode, $user->refresh(), 'ad', $outcome === 'already_unlocked'));
+    }
+
     protected function unlockPayload(Episode $episode, User $user, string $method, bool $already): array
     {
         $pack = $user->activeEpisodePack();
@@ -211,6 +250,7 @@ class EpisodeController extends Controller
             'episode' => (new EpisodeResource($episode))->withVideo(),
             'user_coins' => (int) $user->coins,
             'episodes_remaining' => (int) ($pack?->episodes_remaining ?? 0),
+            'ad_unlock' => Ads::unlockOffer($user),
         ];
     }
 

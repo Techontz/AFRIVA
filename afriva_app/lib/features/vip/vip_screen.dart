@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:in_app_purchase/in_app_purchase.dart' show ProductDetails;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -44,9 +45,16 @@ class _VipScreenState extends State<VipScreen> {
   Future<void> _load() async {
     setState(() => _error = null);
     try {
+      final billing = context.read<PlayBilling>();
       var plans = await context.read<CommerceService>().plans();
-      // Play Store build: only what is sold through Google Play.
-      if (AppConfig.isPlayStore) plans = plans.where((p) => p.playProductId != null).toList();
+      // Play Store build: only plans Google Play really sells right now (products created and active
+      // in Play Console). Until then the screen says payments are coming instead of failing on tap.
+      if (AppConfig.isPlayStore) {
+        plans = plans.where((p) => p.playProductId != null).toList();
+        final ids = plans.map((p) => p.playProductId!).toSet();
+        final onPlay = await billing.products(ids).catchError((_) => <String, ProductDetails>{});
+        plans = plans.where((p) => onPlay.containsKey(p.playProductId)).toList();
+      }
       if (!mounted) return;
       setState(() {
         _plans = plans;
@@ -182,9 +190,12 @@ class _VipScreenState extends State<VipScreen> {
                   ..._group('coins', l.coinsTitle, l.vipCoinsSubtitle,
                       plans.where((p) => p.isCoins).toList()),
                   if (plans.isEmpty)
-                    StateMessage(icon: Icons.storefront_outlined, title: l.vipNoPlans),
+                    StateMessage(
+                      icon: Icons.storefront_outlined,
+                      title: AppConfig.isPlayStore ? l.vipPlayComingSoon : l.vipNoPlans,
+                    ),
                   const SizedBox(height: 16),
-                  Text(
+                  if (plans.isNotEmpty) Text(
                     AppConfig.isPlayStore ? l.vipPlayNote : l.vipPaymentsNote,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelSmall,

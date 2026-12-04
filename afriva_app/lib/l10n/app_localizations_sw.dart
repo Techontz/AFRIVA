@@ -1616,6 +1616,10 @@ class AppLocalizationsSw extends AppLocalizations {
       'Malipo yako yanashughulikiwa na Google Play. Kifurushi kitaanza mara yakithibitishwa.';
 
   @override
+  String get vipPlayComingSoon =>
+      'Malipo ndani ya app yanakuja hivi karibuni. Sehemu za mwanzo za kila tamthilia ni bure kutazama.';
+
+  @override
   String get playUnavailable =>
       'Kifurushi hiki hakipatikani Google Play kwa sasa. Tafadhali jaribu tena baadaye.';
 
@@ -1645,4 +1649,49 @@ class AppLocalizationsSw extends AppLocalizations {
 
   @override
   String get deleteAccountDone => 'Akaunti yako imefutwa.';
+
+  @override
+  String get aboutThisDrama => 'Kuhusu tamthilia hii';
+
+  @override
+  String get showMore => 'Onyesha zaidi';
+
+  @override
+  String adUnlockWatch(int number) {
+    return 'Tazama tangazo ufungue Sehemu ya $number';
+  }
+
+  @override
+  String adUnlockHint(int count) {
+    return 'Bure · zimebaki $count leo';
+  }
+
+  @override
+  String get adNoFill => 'Hakuna tangazo kwa sasa, jaribu tena baadaye';
+
+  @override
+  String get adNotFinished => 'Tazama tangazo lote ili kufungua sehemu hii.';
+
+  @override
+  String get adConfirmFailed =>
+      'Hatukuweza kuthibitisha tangazo bado, jaribu tena baada ya muda mfupi';
+
+  @override
+  String get adLimitReached =>
+      'Umetumia nafasi zote za leo za kufungua kwa tangazo. Rudi kesho.';
+
+  @override
+  String get adUnlockUnavailable =>
+      'Kufungua kwa tangazo hakupatikani kwa sasa.';
+
+  @override
+  String get adBadge => 'Tangazo';
+
+  @override
+  String get adSkip => 'Ruka tangazo';
+
+  @override
+  String adSkipIn(int seconds) {
+    return 'Ruka baada ya $seconds';
+  }
 }

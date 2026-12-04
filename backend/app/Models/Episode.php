@@ -2,23 +2,28 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Episode extends Model
 {
     protected $fillable = [
-        'drama_id', 'number', 'title', 'video_url', 'thumbnail_url', 'duration_seconds', 'orientation', 'is_free', 'views',
+        'drama_id', 'number', 'title', 'description', 'video_url', 'thumbnail_url', 'duration_seconds', 'orientation', 'is_free', 'views',
     ];
 
     public const VIDEO_STATUSES = ['none', 'uploading', 'processing', 'ready', 'failed'];
 
     public const ORIENTATIONS = ['portrait', 'landscape'];
 
+    /** approved = visible to viewers; pending = waiting for an admin; rejected = sent back to the studio. */
+    public const REVIEW_STATUSES = ['approved', 'pending', 'rejected'];
+
     /** bunny_video_id / video_status are managed by the upload flow and BunnyStream, never mass assigned. */
     protected $attributes = [
         'video_status' => 'none',
         'orientation' => 'portrait',
+        'review_status' => 'approved',
     ];
 
     protected function casts(): array
@@ -28,6 +33,8 @@ class Episode extends Model
             'duration_seconds' => 'integer',
             'is_free' => 'boolean',
             'views' => 'integer',
+            'submitted_at' => 'datetime',
+            'reviewed_at' => 'datetime',
         ];
     }
 
@@ -39,6 +46,23 @@ class Episode extends Model
                 $episode->video_status = 'ready';
             }
         });
+    }
+
+    /** Episodes viewers may see (admin approved). */
+    public function scopeLive(Builder $q): Builder
+    {
+        return $q->where('review_status', 'approved');
+    }
+
+    public function isLive(): bool
+    {
+        return ($this->review_status ?? 'approved') === 'approved';
+    }
+
+    /** Sends the episode to the admin review queue. */
+    public function markForReview(): void
+    {
+        $this->forceFill(['review_status' => 'pending', 'review_note' => null, 'submitted_at' => now(), 'reviewed_at' => null, 'reviewed_by' => null]);
     }
 
     public function drama(): BelongsTo

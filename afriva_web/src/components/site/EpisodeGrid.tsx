@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "@/i18n/client";
 import { fmt } from "@/i18n/format";
 import { cn } from "@/lib/format";
@@ -9,6 +9,9 @@ import type { Episode } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 
 export const RANGE = 30;
+
+/** The native ad goes after the row that holds this many episodes (or after the list, if shorter). */
+const AD_AFTER = 6;
 
 export function episodeRanges(total: number) {
   const ranges: { from: number; to: number }[] = [];
@@ -26,11 +29,14 @@ export function EpisodeGrid({
   episodes,
   current,
   onSelect,
+  ad,
 }: {
   slug: string;
   episodes: Episode[];
   current?: number;
   onSelect?: (ep: Episode) => void;
+  /** Optional ad slot, full width between two rows of the grid. */
+  ad?: ReactNode;
 }) {
   const sorted = [...episodes].sort((a, b) => a.number - b.number);
   const maxNumber = sorted.length ? sorted[sorted.length - 1]!.number : 0;
@@ -40,6 +46,29 @@ export function EpisodeGrid({
   const t = useT().site.episodes;
   const range = ranges[Math.min(rangeIdx, ranges.length - 1)] ?? { from: 1, to: RANGE };
   const visible = sorted.filter((e) => e.number >= range.from && e.number <= range.to);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(6);
+
+  // Column count of the auto-fill grid, so the ad sits between two full rows rather than mid-row.
+  useLayoutEffect(() => {
+    const el = gridRef.current;
+    if (!ad || !el) return;
+    const measure = () => {
+      const n = getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
+      if (n > 0) setCols((c) => (c === n ? c : n));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ad, sorted.length]);
+  const adAt = Math.min(visible.length, Math.ceil(AD_AFTER / cols) * cols);
+  const adNode = ad ? (
+    <div key="ad" className="col-span-full empty:hidden">
+      {ad}
+    </div>
+  ) : null;
 
   if (!sorted.length) {
     return <p className="py-6 text-center text-sm text-text-dim">{t.comingSoon}</p>;
@@ -65,8 +94,8 @@ export function EpisodeGrid({
           ))}
         </div>
       )}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-2">
-        {visible.map((ep) => {
+      <div ref={gridRef} className="grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-2">
+        {visible.flatMap((ep, i) => {
           const locked = isLocked(ep);
           const active = ep.number === current;
           const cls = cn(
@@ -91,7 +120,7 @@ export function EpisodeGrid({
               )}
             </>
           );
-          return onSelect ? (
+          const item = onSelect ? (
             <button
               key={ep.id}
               onClick={() => onSelect(ep)}
@@ -111,7 +140,9 @@ export function EpisodeGrid({
               {inner}
             </Link>
           );
+          return i === adAt && adNode ? [adNode, item] : item;
         })}
+        {adAt >= visible.length && adNode}
       </div>
     </div>
   );

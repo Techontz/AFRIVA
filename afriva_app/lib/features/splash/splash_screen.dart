@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
+import '../../services/ads_service.dart';
 import '../../services/catalog_service.dart';
 import '../../state/auth_state.dart';
 import '../../state/favorites_state.dart';
@@ -36,14 +38,23 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     catalog.prefetchHome();
     // A saved session starts instantly (profile refreshes in the background);
     // only a first sign-in check on this device waits for the API, briefly.
+    final sw = Stopwatch()..start();
     await Future.wait([
       auth.bootstrap().timeout(const Duration(seconds: 3), onTimeout: () {}),
-      Future<void>.delayed(const Duration(milliseconds: 350)),
+      // Just long enough to avoid a flash of the logo.
+      Future<void>.delayed(const Duration(milliseconds: 120)),
     ]);
-    // Favorites load in the background; cards fall back to the API's
-    // is_favorite flag until then.
-    if (auth.isLoggedIn) favs.load().catchError((_) {});
-    if (mounted) context.go('/home');
+    if (kDebugMode) debugPrint('[startup] splash done after ${sw.elapsedMilliseconds} ms');
+    if (!mounted) return;
+    final ads = context.read<AdsService>();
+    context.go('/home');
+    // Not needed for the first screen: favorites (cards fall back to the
+    // API's is_favorite flag) and the ads config (the player asks for it
+    // itself) wait until Home has its data, so they never compete with it.
+    Future<void>.delayed(const Duration(milliseconds: 1500), () {
+      if (auth.isLoggedIn) favs.load().catchError((_) {});
+    });
+    Future<void>.delayed(const Duration(seconds: 4), ads.warmUp);
   }
 
   @override

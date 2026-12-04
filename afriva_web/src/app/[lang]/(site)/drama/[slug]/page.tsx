@@ -3,11 +3,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { PlacementAd } from "@/components/site/Ads";
 import { DramaButtons, DramaEpisodes, DramaPersonalProvider } from "@/components/site/DramaActions";
 import { DramaSection } from "@/components/site/DramaRow";
 import { PosterBadge, genreName } from "@/components/site/PosterCard";
 import { ApiDownState } from "@/components/ui/Feedback";
 import { Icon } from "@/components/ui/Icon";
+import { RichText, excerpt } from "@/components/ui/RichText";
 import { fmt, plural } from "@/i18n/format";
 import { getDict } from "@/i18n/server";
 import { formatCompact } from "@/lib/format";
@@ -22,10 +24,12 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/drama/[slu
   const { slug } = await params;
   const [{ data }, t] = await Promise.all([loadDrama(slug), getDict()]);
   if (!data) return { title: t.site.meta.drama };
+  // The long write-up makes a better search snippet than the short synopsis, when the studio wrote one.
+  const description = excerpt(data.description) || excerpt(data.synopsis);
   return {
     title: data.title,
-    description: data.synopsis?.slice(0, 160),
-    openGraph: { title: data.title, description: data.synopsis?.slice(0, 160), images: data.backdrop_url ? [data.backdrop_url] : [] },
+    description,
+    openGraph: { title: data.title, description, images: data.backdrop_url ? [data.backdrop_url] : [] },
   };
 }
 
@@ -105,7 +109,17 @@ async function DramaContent({ params }: { params: Promise<{ slug: string }> }) {
       </section>
 
       <div className="site-container">
-        <DramaEpisodes />
+        {/* The site's second (and last) ad slot: a native ad inside the episode list. */}
+        <DramaEpisodes ad={<PlacementAd placement="episodes" className="my-3" />} />
+
+        {drama.description?.trim() && (
+          <section className="mt-14 max-w-3xl" aria-labelledby="about-drama">
+            <h2 id="about-drama" className="text-xl font-bold tracking-tight lg:text-2xl">
+              {t.drama.about}
+            </h2>
+            <RichText text={drama.description} className="mt-4" />
+          </section>
+        )}
 
         {drama.related?.length > 0 && (
           <div className="mt-14">

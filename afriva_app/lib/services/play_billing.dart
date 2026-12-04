@@ -42,13 +42,16 @@ class PlayBilling {
 
   /// Starts listening for purchases (including ones left from a previous session).
   void start() {
-    if (!enabled || _sub != null) return;
+    if (!enabled || _sub != null || _disposed) return;
     _sub = _iap.purchaseStream.listen(_onPurchases, onError: (_) {});
     // Re-deliver purchases that were paid but not finished (they come back as "restored").
     _iap.restorePurchases().catchError((_) {});
   }
 
+  bool _disposed = false;
+
   Future<void> dispose() async {
+    _disposed = true;
     await _sub?.cancel();
     await _events.close();
   }
@@ -68,8 +71,10 @@ class PlayBilling {
 
   /// Opens Google Play's payment sheet. The result arrives on [events].
   /// Not auto-consumed: it is consumed only after the API has activated it.
-  Future<bool> buy(ProductDetails product) =>
-      _iap.buyConsumable(purchaseParam: PurchaseParam(productDetails: product), autoConsume: false);
+  Future<bool> buy(ProductDetails product) {
+    start(); // Listening before the purchase (normally started a few seconds after launch).
+    return _iap.buyConsumable(purchaseParam: PurchaseParam(productDetails: product), autoConsume: false);
+  }
 
   Future<void> _onPurchases(List<PurchaseDetails> purchases) async {
     for (final p in purchases) {

@@ -15,6 +15,7 @@ import '../../state/favorites_state.dart';
 import '../../widgets/badges.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/net_image.dart';
+import '../portal/portal_kit.dart';
 import '../studio/studio_widgets.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -64,7 +65,16 @@ class ProfileScreen extends StatelessWidget {
               _MenuItem(Icons.settings_outlined, l.settingsTitle, () => context.push('/settings')),
               _MenuItem(Icons.help_outline_rounded, l.helpSupport, () => _support(context)),
             ]),
-            const _RequestToPostGroup(),
+            if (portalScopeOf(context) case final scope?)
+              _MenuGroup(items: [
+                _MenuItem(
+                  scope == PortalScope.admin ? Icons.admin_panel_settings_outlined : Icons.video_library_outlined,
+                  scope == PortalScope.admin ? tr(context, 'Admin panel', 'Paneli ya Admin') : tr(context, 'My Studio', 'Studio yangu'),
+                  () => context.push('/portal'),
+                ),
+              ])
+            else
+              const _RequestToPostGroup(),
             if (user != null) ...[
               const SizedBox(height: 14),
               _MenuGroup(items: [
@@ -72,7 +82,7 @@ class ProfileScreen extends StatelessWidget {
               ]),
             ],
             const SizedBox(height: 24),
-            Center(child: Text(l.profileVersion('1.0.0'), style: Theme.of(context).textTheme.labelSmall)),
+            Center(child: Text(l.profileVersion('1.0.7'), style: Theme.of(context).textTheme.labelSmall)),
           ],
         ),
       ),

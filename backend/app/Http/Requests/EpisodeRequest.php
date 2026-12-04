@@ -18,6 +18,7 @@ class EpisodeRequest extends FormRequest
         return [
             'number' => [$this->isMethod('post') ? 'nullable' : 'sometimes', 'integer', 'min:1'],
             'title' => ['nullable', 'string', 'max:190'],
+            'description' => ['nullable', 'string', 'max:20000'],
             'video_url' => ['nullable', 'string', 'max:1000'],
             'video' => ['nullable', 'file', 'mimetypes:video/mp4,video/quicktime,video/webm,video/x-matroska', 'max:512000'],
             'thumbnail_url' => ['nullable', 'string', 'max:1000'],

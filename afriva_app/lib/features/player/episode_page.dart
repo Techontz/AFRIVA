@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
@@ -11,12 +12,15 @@ import '../../core/video_source.dart';
 import '../../l10n/l10n.dart';
 import '../../models/drama.dart';
 import '../../models/episode.dart';
+import '../../services/ads_service.dart';
 import '../../services/player_service.dart';
+import '../../state/auth_state.dart';
 import '../../state/settings_state.dart';
 import '../../widgets/production_in_progress.dart';
 import '../../widgets/buttons.dart';
 import 'fullscreen_video.dart';
 import 'paywall_sheet.dart';
+import 'vast_preroll.dart';
 import 'video_surface.dart';
 
 /// One page of the vertical player. Fetches the play URL when it becomes
@@ -30,6 +34,7 @@ class EpisodePage extends StatefulWidget {
     required this.onEnded,
     required this.overlayBuilder,
     this.autoOpenPaywall = true,
+    this.preload = false,
   });
 
   final Drama drama;
@@ -37,6 +42,10 @@ class EpisodePage extends StatefulWidget {
   final bool active;
   final VoidCallback onEnded;
   final bool autoOpenPaywall;
+
+  /// The next page: load its video paused (after the one on screen has
+  /// started) so swiping to it starts instantly.
+  final bool preload;
 
   /// Builds the chrome (title, rail, progress) given the current controller
   /// and the episode's HLS renditions (empty until known / for non-HLS).
@@ -47,7 +56,7 @@ class EpisodePage extends StatefulWidget {
   State<EpisodePage> createState() => _EpisodePageState();
 }
 
-class _EpisodePageState extends State<EpisodePage> {
+class _EpisodePageState extends State<EpisodePage> with PrerollHost {
   VideoPlayerController? _controller;
 
   /// Master URL from the play endpoint; the played URL may be a rendition.
@@ -63,14 +72,26 @@ class _EpisodePageState extends State<EpisodePage> {
   bool _endedFired = false;
   bool _paywallShown = false;
   int _generation = 0;
+
+  /// [_controller] was set up by [_preload] (initialized, paused) and the
+  /// view is not recorded yet.
+  bool _preloaded = false;
+  bool _viewPending = false;
   Timer? _progressTimer;
   late final AppLifecycleListener _lifecycle;
   late final PlayerService _service;
+  AdsService? _ads;
+
+  /// Full-screen ads pause the video; it resumes when they close.
+  ValueListenable<bool>? _adShowing;
+  bool _pausedForAd = false;
 
   @override
   void initState() {
     super.initState();
     _service = context.read<PlayerService>();
+    _ads = context.read<AdsService?>();
+    _adShowing = _ads?.fullScreenAdShowing?..addListener(_onAdShowing);
     _settings = context.read<SettingsState>()..addListener(_onSettings);
     _lifecycle = AppLifecycleListener(
       onInactive: () => _controller?.pause(),
@@ -79,23 +100,80 @@ class _EpisodePageState extends State<EpisodePage> {
         _saveProgress();
       },
     );
-    if (widget.active) _activate();
+    if (widget.active) {
+      _activate();
+    } else if (widget.preload) {
+      _preload();
+    }
   }
 
   @override
   void didUpdateWidget(covariant EpisodePage old) {
     super.didUpdateWidget(old);
     if (old.active != widget.active) {
-      widget.active ? _activate() : _deactivate();
+      if (widget.active) {
+        _activate();
+      } else {
+        _deactivate();
+        if (widget.preload) _preload();
+      }
+    } else if (!widget.active && old.preload != widget.preload) {
+      widget.preload ? _preload() : _deactivate();
+    }
+  }
+
+  /// Gets the video ready (initialized, paused) without recording a view.
+  Future<void> _preload() async {
+    if (_controller != null || _locked != null || _comingSoon) return;
+    final gen = ++_generation;
+    // Let the episode on screen get its first segments first.
+    await _service.waitForOnScreen();
+    if (!mounted || gen != _generation || widget.active) return;
+    try {
+      final res = await _service.preloadInfo(widget.episode.id);
+      if (!mounted || gen != _generation || res == null) return;
+      final url = AppConfig.resolveUrl(res.videoUrl);
+      if (url.isEmpty) return;
+      _url = url;
+      _viewPending = true;
+      _nextId = res.nextEpisodeId;
+      _quality = _settings.videoQuality;
+      final playUrl = await urlForQuality(url, _quality);
+      if (!mounted || gen != _generation) return;
+      final c = networkVideoController(playUrl, options: VideoPlayerOptions(mixWithOthers: false));
+      _controller = c;
+      await c.initialize();
+      if (!mounted || gen != _generation) return;
+      _preloaded = true;
+      setState(() {});
+    } catch (_) {
+      if (mounted && gen == _generation) _releaseController();
     }
   }
 
   @override
   void dispose() {
     _settings.removeListener(_onSettings);
+    _adShowing?.removeListener(_onAdShowing);
     _lifecycle.dispose();
     _deactivate(disposing: true);
     super.dispose();
+  }
+
+  bool get _adOnScreen => _adShowing?.value ?? false;
+
+  void _onAdShowing() {
+    final c = _controller;
+    if (_adOnScreen) {
+      if (c != null && c.value.isInitialized && c.value.isPlaying) {
+        c.pause();
+        _saveProgress();
+      }
+      _pausedForAd = true;
+    } else if (_pausedForAd) {
+      _pausedForAd = false;
+      if (widget.active && c != null && c.value.isInitialized && !c.value.isCompleted) c.play();
+    }
   }
 
   /// A new preferred quality switches the playing episode in place.
@@ -106,52 +184,89 @@ class _EpisodePageState extends State<EpisodePage> {
   }
 
   Future<void> _activate({Duration? resumeAt}) async {
-    _releaseController();
+    // A preloaded controller is reused as is (it is already initialized).
+    final reuse = resumeAt == null && _preloaded ? _controller : null;
+    if (reuse == null) _releaseController();
+    _preloaded = false;
     final gen = ++_generation;
     _endedFired = false;
+    _service.markOnScreenLoading();
     setState(() {
       _loading = true;
       _error = null;
       _comingSoon = false;
     });
     try {
-      if (_url == null) {
+      if (_url == null || _viewPending) {
+        // Also records the view of a preloaded episode (from the prefetched info).
         final res = await _service.play(widget.episode.id);
         if (!mounted || gen != _generation) return;
+        _viewPending = false;
         _locked = null;
         _nextId = res.nextEpisodeId;
-        final url = AppConfig.resolveUrl(res.videoUrl);
-        if (url.isEmpty) {
-          // Video not ready yet (uploading / encoding). Leave _url null so the
-          // next activation asks the API again.
-          setState(() {
-            _comingSoon = true;
-            _loading = false;
-          });
-          return;
+        if (reuse == null) {
+          final url = AppConfig.resolveUrl(res.videoUrl);
+          if (url.isEmpty) {
+            // Video not ready yet (uploading / encoding). Leave _url null so the
+            // next activation asks the API again.
+            _url = null;
+            setState(() {
+              _comingSoon = true;
+              _loading = false;
+            });
+            _service.markOnScreenStarted();
+            return;
+          }
+          _url = url;
         }
-        _url = url;
       }
       final master = _url!;
-      fetchHlsVariants(master).then((v) {
-        if (mounted && _url == master) setState(() => _variants = v);
-      });
-      _quality = _settings.videoQuality;
-      final playUrl = await urlForQuality(master, _quality);
+      // VAST pre-roll (decided in parallel with the video setup; never on a
+      // quality switch / resume inside the same episode).
+      final ads = _ads;
+      final prerollDecision = ads == null || resumeAt != null
+          ? Future<VastConfig?>.value()
+          : ads.prerollFor(widget.episode.id, vip: context.read<AuthState?>()?.isVip ?? false);
+      final VideoPlayerController c;
+      if (reuse != null) {
+        c = reuse;
+      } else {
+        _quality = _settings.videoQuality;
+        final playUrl = await urlForQuality(master, _quality);
+        if (!mounted || gen != _generation) return;
+        c = networkVideoController(
+          playUrl,
+          options: VideoPlayerOptions(mixWithOthers: false),
+        );
+        _controller = c;
+        setState(() {});
+      }
+      final vast = await prerollDecision;
       if (!mounted || gen != _generation) return;
-      final c = networkVideoController(
-        playUrl,
-        options: VideoPlayerOptions(mixWithOthers: false),
-      );
-      _controller = c;
-      setState(() {});
-      await c.initialize();
+      // The ad plays while the episode buffers underneath, so it starts at once afterwards.
+      final preroll = vast == null ? null : runPreroll(vast);
+      if (!c.value.isInitialized) await c.initialize();
       // A newer activation / deactivation already released this controller.
       if (!mounted || gen != _generation) return;
       c.addListener(_onTick);
       if (resumeAt != null && resumeAt > Duration.zero) await c.seekTo(resumeAt);
       if (!mounted || gen != _generation) return;
-      await c.play();
+      if (preroll != null) {
+        await preroll;
+        if (!mounted || gen != _generation) return;
+      }
+      // An interstitial is on screen: start once it closes (see _onAdShowing).
+      if (_adOnScreen) {
+        _pausedForAd = true;
+      } else {
+        await c.play();
+      }
+      _service.markOnScreenStarted();
+      // The renditions list (quality menu) is fetched once the video plays,
+      // so it never competes with the first segments.
+      fetchHlsVariants(master).then((v) {
+        if (mounted && _url == master) setState(() => _variants = v);
+      });
       // Get the next episode ready while this one plays, so swiping to it is instant.
       final next = _nextId;
       if (next != null) _service.prefetch(next);
@@ -160,6 +275,10 @@ class _EpisodePageState extends State<EpisodePage> {
       setState(() => _loading = false);
     } on EpisodeLockedException catch (e) {
       if (!mounted || gen != _generation) return;
+      _service.markOnScreenStarted();
+      _releaseController();
+      _url = null;
+      _viewPending = false;
       setState(() {
         _locked = e.info;
         _loading = false;
@@ -170,6 +289,8 @@ class _EpisodePageState extends State<EpisodePage> {
       }
     } catch (e) {
       if (!mounted || gen != _generation) return;
+      endPreroll();
+      _service.markOnScreenStarted();
       final old = _controller;
       _controller = null;
       old?.dispose();
@@ -182,6 +303,7 @@ class _EpisodePageState extends State<EpisodePage> {
 
   void _deactivate({bool disposing = false}) {
     _generation++;
+    if (!disposing) endPreroll();
     _progressTimer?.cancel();
     _releaseController();
     if (!disposing && mounted) {
@@ -190,6 +312,7 @@ class _EpisodePageState extends State<EpisodePage> {
   }
 
   void _releaseController() {
+    _preloaded = false;
     _saveProgress();
     final c = _controller;
     _controller = null;
@@ -316,6 +439,7 @@ class _EpisodePageState extends State<EpisodePage> {
             ),
           ),
         widget.overlayBuilder(context, _controller, _variants),
+        ?prerollOverlay(),
       ],
     );
   }

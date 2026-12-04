@@ -210,7 +210,7 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
 
 export function Thumb({ src, alt, className }: { src?: string | null; alt: string; className?: string }) {
   return (
-    <div className={cn("relative aspect-[3/4] w-10 shrink-0 overflow-hidden rounded-md bg-surface-2", className)}>
+    <div className={cn("relative aspect-[9/16] w-10 shrink-0 overflow-hidden rounded-md bg-surface-2", className)}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={alt} className="h-full w-full object-cover" loading="lazy" />

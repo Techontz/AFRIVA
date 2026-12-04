@@ -52,7 +52,44 @@ class DashboardController extends Controller
             ->groupBy(fn ($r) => $planNames[$r->plan_id] ?? 'other')
             ->map(fn ($g, $type) => ['type' => $type, 'value' => (int) $g->sum('total')])->values();
 
+        $pendingDramas = Drama::where('status', 'pending')->count();
+        $pendingEpisodes = \App\Models\Episode::where('review_status', 'pending')->count();
+        $pendingReviews = $pendingDramas + $pendingEpisodes;
+
+        // Series ranked by the money they bring in: gross value (what viewers paid for them) and the studio's share.
+        $gross = "COALESCE(CAST(JSON_EXTRACT(meta, '$.gross_value') AS DECIMAL(14,2)), 0)";
+        $earnRows = DB::table('company_earnings')->whereNotNull('drama_id')
+            ->select('drama_id',
+                DB::raw("SUM($gross) as gross"),
+                DB::raw('SUM(amount) as share'),
+                DB::raw("SUM(CASE WHEN period_date >= '$from30' THEN $gross ELSE 0 END) as gross_30d"),
+                DB::raw("SUM(CASE WHEN period_date >= '$from30' THEN amount ELSE 0 END) as share_30d"))
+            ->groupBy('drama_id')->orderByDesc('gross')->limit(10)->get()->keyBy('drama_id');
+        $adUnlocks = DB::table('episode_unlocks')->join('episodes', 'episodes.id', '=', 'episode_unlocks.episode_id')
+            ->where('episode_unlocks.method', 'ad')->whereIn('episodes.drama_id', $earnRows->keys())
+            ->select('episodes.drama_id', DB::raw('COUNT(*) as c'))->groupBy('episodes.drama_id')->pluck('c', 'drama_id');
+        $earnViews30 = DB::table('episode_views')->where('viewed_on', '>=', $from30)->whereIn('drama_id', $earnRows->keys())
+            ->select('drama_id', DB::raw('COUNT(*) as c'))->groupBy('drama_id')->pluck('c', 'drama_id');
+        $topEarning = Drama::with('company')->whereIn('id', $earnRows->keys())->get()
+            ->map(fn (Drama $d) => [
+                'id' => $d->id,
+                'title' => $d->title,
+                'slug' => $d->slug,
+                'poster_url' => app(\App\Services\BunnyStream::class)->signAssetUrl($d->poster_url),
+                'company' => $d->company?->name,
+                'views' => (int) $d->views,
+                'views_30d' => (int) ($earnViews30[$d->id] ?? 0),
+                'revenue' => (int) round($earnRows[$d->id]->gross),
+                'revenue_30d' => (int) round($earnRows[$d->id]->gross_30d),
+                'studio_share' => (int) $earnRows[$d->id]->share,
+                'studio_share_30d' => (int) $earnRows[$d->id]->share_30d,
+                'ad_unlocks' => (int) ($adUnlocks[$d->id] ?? 0),
+            ])->sortByDesc('revenue')->values();
+
         return $this->ok([
+            'pending_reviews' => $pendingReviews,
+            'pending_dramas' => $pendingDramas,
+            'pending_episodes' => $pendingEpisodes,
             'totals' => [
                 'revenue' => (int) $success()->sum('amount'),
                 'revenue_today' => (int) $success()->where('paid_at', '>=', $today)->sum('amount'),
@@ -68,11 +105,14 @@ class DashboardController extends Controller
                 'views' => (int) Drama::sum('views'),
                 'views_today' => DB::table('episode_views')->where('viewed_on', now()->toDateString())->count(),
                 'pending_payments' => Payment::where('status', 'pending')->count(),
+                'pending_reviews' => $pendingReviews,
+                'ad_unlocks_today' => DB::table('episode_unlocks')->where('method', 'ad')->where('created_at', '>=', $today)->count(),
                 'company_earnings' => (int) DB::table('company_earnings')->sum('amount'),
             ],
             'revenue_chart' => $stats->revenueChart(30),
             'views_chart' => $stats->viewsChart(null, 30),
             'top_dramas' => DramaResource::collection($topDramas),
+            'top_earning_dramas' => $topEarning->map(fn ($r, $i) => $r + ['rank' => $i + 1])->values(),
             'recent_payments' => PaymentResource::collection(Payment::with(['plan', 'user'])->latest()->limit(10)->get()),
             'revenue_by_method' => $byMethod,
             'revenue_by_plan_type' => $byPlanType,

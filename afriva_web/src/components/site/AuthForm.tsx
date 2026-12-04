@@ -10,7 +10,7 @@ import { fmt } from "@/i18n/format";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { type Portal, portalForHost, portalPathForRole, roleUrl } from "@/lib/portals";
-import { cn, safeNextPath } from "@/lib/format";
+import { safeNextPath } from "@/lib/format";
 import type { User } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Form";
@@ -28,7 +28,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const next = safeNextPath(params.get("next"));
 
   const [form, setForm] = useState({ name: "", login: "", password: "", confirm: "" });
-  const [via, setVia] = useState<"email" | "phone">("email");
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -58,7 +57,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (mode === "register" && !form.name.trim()) errs.name = t.nameRequired;
-    if (!form.login.trim()) errs.login = mode === "login" ? t.loginRequired : via === "email" ? t.emailRequired : t.phoneRequired;
+    if (!form.login.trim()) errs.login = mode === "login" ? t.loginRequired : t.emailRequired;
     if (form.password.length < (mode === "register" ? 8 : 1)) errs.password = mode === "register" ? t.passwordMin : t.passwordRequired;
     if (mode === "register" && form.password !== form.confirm) errs.confirm = t.passwordMismatch;
     setErrors(errs);
@@ -72,7 +71,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           : await register({
               name: form.name.trim(),
               password: form.password,
-              ...(via === "email" ? { email: form.login.trim() } : { phone: form.login.replace(/\s/g, "") }),
+              email: form.login.trim(),
             });
       toast.success(fmt(mode === "login" ? t.welcomeBack : t.welcomeNew, { name: u.name.split(" ")[0] ?? "" }));
       router.replace(destination(u));
@@ -129,7 +128,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         <form onSubmit={submit} noValidate className="space-y-4 rounded-[28px] bg-surface p-6 sm:p-7">
           {GOOGLE_CLIENT_ID && (
             <>
-              <GoogleSignIn onCredential={onGoogle} busy={googleBusy} busyLabel={t.googleBusy} />
+              <GoogleSignIn onCredential={onGoogle} busy={googleBusy} busyLabel={t.googleBusy} label={t.googleContinue} />
               {googleError && (
                 <p role="alert" className="text-center text-sm font-medium text-danger">
                   {googleError}
@@ -147,30 +146,17 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               <Input id="name" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </Field>
           )}
-          {!isLogin && (
-            <div className="flex rounded-full bg-surface-2 p-1 text-xs font-bold">
-              {(["email", "phone"] as const).map((v) => (
-                <button
-                  type="button"
-                  key={v}
-                  onClick={() => setVia(v)}
-                  className={cn("flex-1 rounded-full py-1.5 capitalize transition", via === v ? "bg-surface text-text shadow" : "text-text-dim")}
-                >
-                  {v === "email" ? t.email : t.phone}
-                </button>
-              ))}
-            </div>
-          )}
           <Field
-            label={isLogin ? t.emailOrPhone : via === "email" ? t.email : t.phoneNumber}
+            label={t.email}
             htmlFor="login"
             error={errors.login}
           >
             <Input
               id="login"
-              type={!isLogin && via === "email" ? "email" : !isLogin ? "tel" : "text"}
-              autoComplete={isLogin ? "username" : via === "email" ? "email" : "tel"}
-              placeholder={isLogin ? t.loginPlaceholder : via === "email" ? "you@example.com" : "+255 7XX XXX XXX"}
+              // Login stays type="text" so the few older accounts made with a phone number can still sign in.
+              type={isLogin ? "text" : "email"}
+              autoComplete={isLogin ? "username" : "email"}
+              placeholder="you@example.com"
               value={form.login}
               onChange={(e) => setForm({ ...form, login: e.target.value })}
             />

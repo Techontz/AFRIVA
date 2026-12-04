@@ -93,13 +93,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   controller: _login,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.email, AutofillHints.telephoneNumber],
+                  autofillHints: const [AutofillHints.email],
                   decoration: InputDecoration(
-                    labelText: l.fieldEmailOrPhone,
-                    hintText: l.fieldEmailOrPhoneHint,
+                    labelText: l.fieldEmail,
+                    hintText: 'you@example.com',
                     errorText: _fieldErrors['login'],
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? l.validateEmailOrPhone : null,
+                  validator: (v) => (v == null || v.trim().isEmpty) ? l.validateEmailRequired : null,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(

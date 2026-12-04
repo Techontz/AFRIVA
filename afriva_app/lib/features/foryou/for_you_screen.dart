@@ -13,12 +13,16 @@ import '../../core/video_source.dart';
 import '../../l10n/l10n.dart';
 import '../../models/episode.dart';
 import '../../models/home.dart';
+import '../../services/ads_service.dart';
 import '../../services/catalog_service.dart';
+import '../../services/player_service.dart';
+import '../../state/auth_state.dart';
 import '../../state/settings_state.dart';
 import '../../widgets/badges.dart';
 import '../../widgets/favorite_button.dart';
 import '../../widgets/states.dart';
 import '../player/episodes_sheet.dart';
+import '../player/vast_preroll.dart';
 import '../player/video_surface.dart';
 
 /// TikTok-style vertical feed of episode 1 of each drama.
@@ -153,16 +157,19 @@ class _FeedPage extends StatefulWidget {
   State<_FeedPage> createState() => _FeedPageState();
 }
 
-class _FeedPageState extends State<_FeedPage> {
+class _FeedPageState extends State<_FeedPage> with PrerollHost {
   VideoPlayerController? _c;
   bool _loading = false;
   bool _failed = false;
   bool _resolving = false;
+  int _gen = 0;
   late final AppLifecycleListener _lifecycle;
+  PlayerService? _player;
 
   @override
   void initState() {
     super.initState();
+    _player = context.read<PlayerService?>();
     _lifecycle = AppLifecycleListener(onInactive: () => _c?.pause(), onHide: () => _c?.pause());
     if (widget.active || widget.preload) _start();
   }
@@ -170,43 +177,84 @@ class _FeedPageState extends State<_FeedPage> {
   @override
   void didUpdateWidget(covariant _FeedPage old) {
     super.didUpdateWidget(old);
-    if (old.active != widget.active) {
-      if (widget.active) {
+    if (old.active != widget.active || old.preload != widget.preload) {
+      if (widget.active || widget.preload) {
         _start();
       } else {
-        _c?.pause();
+        // Neither on screen nor next: free the decoder and its buffers
+        // (at most two players exist: the one on screen and the next).
+        _release();
       }
-    } else if (widget.preload && !old.preload) {
-      _start();
     }
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _gen++;
     final c = _c;
     _c = null;
     c?.dispose();
     super.dispose();
   }
 
+  void _release() {
+    _gen++;
+    _resolving = false;
+    endPreroll();
+    final c = _c;
+    if (c == null && !_loading) return;
+    setState(() {
+      _c = null;
+      _loading = false;
+    });
+    c?.dispose();
+  }
+
+  /// Plays the (initialized) controller now that its page is on screen,
+  /// after a pre-roll when one is due (at most one every 3 feed videos).
+  Future<void> _playActive(VideoPlayerController c) async {
+    final gen = _gen;
+    final ads = context.read<AdsService?>();
+    final ep = widget.item.episode;
+    final vast = ads == null || prerollShowing
+        ? null
+        : await ads.prerollFor(ep.id, vip: context.read<AuthState?>()?.isVip ?? false, feed: true);
+    if (!mounted || gen != _gen || !identical(_c, c) || !widget.active) return;
+    if (vast != null) {
+      await runPreroll(vast);
+      if (!mounted || gen != _gen || !identical(_c, c) || !widget.active) return;
+    }
+    await c.play();
+  }
+
   bool get _comingSoon => AppConfig.resolveUrl(widget.item.episode.videoUrl).isEmpty;
 
   Future<void> _start() async {
     if (_c != null) {
-      if (_c!.value.isInitialized && widget.active) _c!.play();
+      if (_c!.value.isInitialized && widget.active) _playActive(_c!);
       return;
     }
     final master = AppConfig.resolveUrl(widget.item.episode.videoUrl);
     if (master.isEmpty || _resolving) return;
     _resolving = true;
+    final gen = ++_gen;
     setState(() {
       _loading = true;
       _failed = false;
     });
-    final url = await urlForQuality(master, context.read<SettingsState>().videoQuality);
+    final quality = context.read<SettingsState>().videoQuality;
+    final player = _player;
+    if (widget.active) {
+      player?.markOnScreenLoading();
+    } else {
+      // The next video waits until the one on screen has started.
+      await player?.waitForOnScreen();
+    }
+    if (!mounted || gen != _gen) return;
+    final url = await urlForQuality(master, quality);
     _resolving = false;
-    if (!mounted || _c != null) return;
+    if (!mounted || gen != _gen || _c != null) return;
     final c = networkVideoController(url);
     setState(() => _c = c);
     try {
@@ -215,11 +263,14 @@ class _FeedPageState extends State<_FeedPage> {
       if (!mounted || !identical(_c, c)) return;
       await c.setLooping(true);
       if (!mounted || !identical(_c, c)) return;
-      // Swiped here while it was loading in the background: play now.
-      if (widget.active) await c.play();
-      if (!mounted) return;
       setState(() => _loading = false);
+      // Swiped here while it was loading in the background: play now.
+      if (widget.active) {
+        player?.markOnScreenStarted();
+        await _playActive(c);
+      }
     } catch (_) {
+      if (widget.active) player?.markOnScreenStarted();
       if (!mounted || !identical(_c, c)) return;
       setState(() {
         _loading = false;
@@ -392,6 +443,7 @@ class _FeedPageState extends State<_FeedPage> {
             ],
           ),
         ),
+        ?prerollOverlay(),
       ],
     );
   }

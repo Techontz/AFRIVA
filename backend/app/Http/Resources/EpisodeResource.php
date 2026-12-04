@@ -39,12 +39,15 @@ class EpisodeResource extends JsonResource
             'drama_id' => $this->drama_id,
             'number' => (int) $this->number,
             'title' => $this->title,
+            'description' => $this->description,
             'duration_seconds' => (int) $this->duration_seconds,
             'orientation' => $this->orientation ?? 'portrait',
             'thumbnail_url' => $bunny->signAssetUrl($this->thumbnail_url),
             'is_free' => $isFree,
             'is_unlocked' => $isFree || $access->canWatch(Viewer::user(), $this->resource),
             'views' => (int) $this->views,
+            // False while the episode is still in production (no video uploaded yet).
+            'has_video' => filled($this->video_url) || in_array($this->video_status, ['processing', 'ready'], true),
             'video_url' => $this->when($this->withVideo, fn () => $bunny->playbackUrl($this->resource)),
         ];
     }

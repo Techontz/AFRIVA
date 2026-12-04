@@ -30,6 +30,28 @@ const nextConfig: NextConfig = {
   env: { API_CDN_URL: process.env.API_CDN_URL ?? "" },
   // Optional CDN pull zone in front of this site (e.g. https://afriva-web.b-cdn.net) for /_next/static and /brand.
   assetPrefix: process.env.NEXT_PUBLIC_ASSET_PREFIX || undefined,
+  // Short, memorable legal URLs (used in Play Console, app stores and emails) → the real info pages.
+  async redirects() {
+    const map: Record<string, string> = {
+      privacy: "privacy",
+      "privacy-policy": "privacy",
+      terms: "terms",
+      "terms-and-conditions": "terms",
+      "terms-of-service": "terms",
+      cookies: "cookies",
+      "cookie-policy": "cookies",
+      about: "about",
+      "about-us": "about",
+      contact: "contact",
+      "contact-us": "contact",
+      "delete-account": "delete-account",
+      "account-deletion": "delete-account",
+    };
+    return Object.entries(map).flatMap(([from, to]) => [
+      { source: `/${from}`, destination: `/info/${to}`, permanent: true },
+      { source: `/:lang(en|sw)/${from}`, destination: `/:lang/info/${to}`, permanent: true },
+    ]);
+  },
   cacheComponents: true,
   partialPrefetching: true,
   images: {

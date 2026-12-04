@@ -99,6 +99,11 @@ class FinanceController extends Controller
         $previousShare = Setting::creatorShare();
         foreach ((array) $values as $key => $value) {
             if (is_string($key) && preg_match('/^[a-z0-9_.]{1,100}$/', $key) && ! in_array($key, Setting::HIDDEN_KEYS, true)) {
+                if (in_array($key, Setting::FLAG_KEYS, true)) {
+                    $value = filter_var($value, FILTER_VALIDATE_BOOLEAN) ? '1' : '0';
+                } elseif (is_string($value)) {
+                    $value = trim($value);
+                }
                 Setting::put($key, $value);
             }
         }

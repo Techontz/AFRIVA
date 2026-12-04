@@ -15,6 +15,15 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// applovin_max still declares compileSdkVersion 31, which the AndroidX libraries the
+// AppLovin SDK depends on reject (they need 34+). Compile it against a current SDK.
+subprojects {
+    if (name == "applovin_max") {
+        afterEvaluate {
+            extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.compileSdk = 36
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }

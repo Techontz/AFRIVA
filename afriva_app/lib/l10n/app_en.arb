@@ -429,7 +429,9 @@
   "vipSave": "Save TZS {amount}",
   "@vipSave": {
     "placeholders": {
-      "amount": {"type": "String"}
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "vipPackDescription": "{count, plural, =1{Unlock 1 episode of any drama} other{Unlock {count} episodes of any drama}}",
@@ -927,6 +929,7 @@
   "playOpening": "Opening Google Play…",
   "playSuccess": "Payment successful. Your plan is active, enjoy Afriva!",
   "playPending": "Your payment is being processed by Google Play. Your plan will start as soon as it is confirmed.",
+  "vipPlayComingSoon": "In-app payments are coming soon. The first episodes of every drama are free to watch.",
   "playUnavailable": "This plan isn't available on Google Play right now. Please try again later.",
   "playFailed": "The payment didn't go through. You have not been charged; please try again.",
   "settingsAccount": "Account",
@@ -935,5 +938,36 @@
   "deleteAccountConfirmTitle": "Delete your account?",
   "deleteAccountConfirmBody": "This permanently deletes your Afriva account: your name, email or phone, My List, watch history, coins and saved payment methods. Active VIP passes and episode packs are lost. This cannot be undone.",
   "deleteAccountConfirm": "Delete",
-  "deleteAccountDone": "Your account has been deleted."
+  "deleteAccountDone": "Your account has been deleted.",
+  "aboutThisDrama": "About this drama",
+  "showMore": "Show more",
+  "adUnlockWatch": "Watch an ad to unlock Episode {number}",
+  "@adUnlockWatch": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "adUnlockHint": "Free · {count} left today",
+  "@adUnlockHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adNoFill": "No ad available right now, try again later",
+  "adNotFinished": "Watch the whole ad to unlock the episode.",
+  "adConfirmFailed": "We couldn't confirm the ad yet, try again in a moment",
+  "adLimitReached": "You've used today's free ad unlocks. Come back tomorrow.",
+  "adUnlockUnavailable": "Unlocking with ads isn't available right now.",
+  "adBadge": "Ad",
+  "adSkip": "Skip ad",
+  "adSkipIn": "Skip in {seconds}",
+  "@adSkipIn": {
+    "placeholders": {
+      "seconds": {"type": "int"}
+    }
+  }
 }

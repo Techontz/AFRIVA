@@ -3,7 +3,7 @@ import type en from "../en/user";
 const user: typeof en = {
   auth: {
     nameRequired: "Tafadhali andika jina lako",
-    loginRequired: "Weka barua pepe au namba ya simu",
+    loginRequired: "Weka barua pepe yako",
     emailRequired: "Weka barua pepe yako",
     phoneRequired: "Weka namba yako ya simu",
     passwordMin: "Tumia angalau herufi 8",
@@ -37,6 +37,7 @@ const user: typeof en = {
     or: "au",
     googleFailed: "Kuingia kwa Google kumeshindikana. Tafadhali jaribu tena.",
     googleBusy: "Inaingia kwa Google",
+    googleContinue: "Endelea na Google",
   },
   apply: {
     title: "Omba akaunti ya studio",
@@ -214,6 +215,7 @@ const user: typeof en = {
   },
 
   watch: {
+    aboutEpisode: "Kuhusu kipindi hiki",
     unavailable: "Tamthilia hii haipatikani",
     unavailableHint: "Huenda imeondolewa au kiungo si sahihi.",
     browse: "Vinjari tamthilia",

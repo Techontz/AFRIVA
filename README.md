@@ -26,7 +26,9 @@ The backend's `composer.json` pins `config.platform.php` to 8.3 because the host
 ```bash
 cd afriva_web
 NEXT_PUBLIC_API_URL=https://api.afriva.co.tz/api/v1 NEXT_PUBLIC_SITE_URL=https://afriva.co.tz \
-  NEXT_PUBLIC_ADMIN_URL=https://admin.afriva.co.tz NEXT_PUBLIC_STUDIO_URL=https://studio.afriva.co.tz npm run build
+  NEXT_PUBLIC_ADMIN_URL=https://admin.afriva.co.tz NEXT_PUBLIC_STUDIO_URL=https://studio.afriva.co.tz \
+  NEXT_PUBLIC_GOOGLE_CLIENT_ID=740983513014-85upfr8g4mfk2pbv2rjru6u0crchhl7u.apps.googleusercontent.com \
+  NEXT_PUBLIC_ASSET_PREFIX=https://afrivaweb.b-cdn.net npm run build
 cp -r .next/static .next/standalone/.next/   # required, or the site loads without CSS/JS
 [ -d public ] && cp -r public .next/standalone/
 ```

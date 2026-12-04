@@ -17,6 +17,8 @@ import '../../widgets/episode_grid.dart';
 import '../../widgets/favorite_button.dart';
 import '../../widgets/net_image.dart';
 import '../../widgets/poster_card.dart';
+import '../../widgets/production_in_progress.dart';
+import '../../widgets/rich_description.dart';
 import '../../widgets/skeletons.dart';
 import '../../widgets/states.dart';
 
@@ -118,6 +120,7 @@ class _DramaDetailScreenState extends State<DramaDetailScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(child: _hero(drama, topPad)),
+            ..._aboutSection(drama),
             ..._episodesSection(drama),
             ..._relatedSection(),
             SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 32)),
@@ -247,6 +250,25 @@ class _DramaDetailScreenState extends State<DramaDetailScreen> {
     );
   }
 
+  /// "About this drama": the long write-up, collapsed to ~6 lines.
+  List<Widget> _aboutSection(Drama drama) {
+    if (drama.description.trim().isEmpty) return const [];
+    return [
+      SliverToBoxAdapter(
+        child: SectionHeader(
+          title: context.l10n.aboutThisDrama,
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+        ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        sliver: SliverToBoxAdapter(
+          child: CollapsibleDescription(drama.description, key: ValueKey('about-${drama.id}')),
+        ),
+      ),
+    ];
+  }
+
   List<Widget> _episodesSection(Drama drama) {
     final l = context.l10n;
     final detail = _detail;
@@ -269,17 +291,14 @@ class _DramaDetailScreenState extends State<DramaDetailScreen> {
         ),
       ];
     }
+    // No episodes yet, or none with a video: the series is still being made.
+    final inProduction = detail.episodes.every((e) => !e.hasVideo);
+    final productionCard = SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      sliver: SliverToBoxAdapter(child: _InProductionCard()),
+    );
     if (detail.episodes.isEmpty) {
-      return [
-        header,
-        SliverToBoxAdapter(
-          child: StateMessage(
-            icon: Icons.video_library_outlined,
-            title: l.episodesComingSoon,
-            compact: true,
-          ),
-        ),
-      ];
+      return [header, productionCard];
     }
     final isVip = context.select<AuthState, bool>((a) => a.isVip);
     final freeInfo = drama.freeEpisodes > 0
@@ -287,6 +306,7 @@ class _DramaDetailScreenState extends State<DramaDetailScreen> {
         : null;
     return [
       header,
+      if (inProduction) productionCard,
       if (freeInfo != null && !isVip)
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -404,4 +424,38 @@ class _DetailSkeleton extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Shown on a series page while no episode has a video yet.
+class _InProductionCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final sw = Localizations.localeOf(context).languageCode == 'sw';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+      ),
+      child: Column(
+        children: [
+          const ProductionScene(width: 220),
+          const SizedBox(height: 12),
+          Text(
+            sw ? 'Tamthilia hii bado iko kwenye maandalizi' : 'This series is in production',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            sw
+                ? 'Timu yetu inarekodi episode sasa hivi. Iongeze kwenye Orodha Yangu na urudi hivi karibuni.'
+                : 'Our team is filming the episodes right now. Add it to My List and come back soon.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
 }

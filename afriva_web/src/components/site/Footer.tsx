@@ -13,6 +13,7 @@ function columns(t: Dictionary["common"]["footer"], requestToPost: string): { ti
     {
       title: t.about,
       links: [
+        { href: "/info/about", label: t.aboutUs },
         { href: "/info/terms", label: t.terms },
         { href: "/info/privacy", label: t.privacy },
         { href: "/info/cookies", label: t.cookies },
@@ -22,6 +23,7 @@ function columns(t: Dictionary["common"]["footer"], requestToPost: string): { ti
     {
       title: t.contact,
       links: [
+        { href: "/info/contact", label: t.contactUs },
         { href: "/info/business", label: t.business },
         { href: "/info/media", label: t.media },
       ],

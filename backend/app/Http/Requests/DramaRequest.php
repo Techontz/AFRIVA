@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Drama;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -22,13 +23,17 @@ class DramaRequest extends FormRequest
             'title' => [$this->isMethod('post') ? 'required' : 'sometimes', 'string', 'max:190'],
             'slug' => ['nullable', 'string', 'max:190', 'alpha_dash'],
             'synopsis' => ['nullable', 'string', 'max:10000'],
+            // Long write-up in a small Markdown subset (## headings, **bold**, *italic*, - lists, blank-line paragraphs).
+            'description' => ['nullable', 'string', 'max:50000'],
             'poster_url' => ['nullable', 'string', 'max:500'],
             'backdrop_url' => ['nullable', 'string', 'max:500'],
             'poster' => ['nullable', 'image', 'max:8192'],
             'backdrop' => ['nullable', 'image', 'max:8192'],
             'free_episodes' => ['sometimes', 'integer', 'min:0', 'max:1000'],
             'coins_per_episode' => ['sometimes', 'integer', 'min:0', 'max:100000'],
-            'status' => ['sometimes', Rule::in(['draft', 'published'])],
+            // Admin sets any status; for Studio "published"/"pending" mean "submit for review".
+            'status' => ['sometimes', Rule::in($this->is('api/v1/admin/*') ? Drama::STATUSES : ['draft', 'pending', 'published'])],
+            'review_note' => $this->is('api/v1/admin/*') ? ['nullable', 'string', 'max:1000'] : ['exclude'],
             'is_featured' => ['sometimes', 'boolean'],
             'badge' => ['nullable', Rule::in(['hot', 'new', 'vip'])],
             'language' => ['nullable', 'string', 'max:20'],

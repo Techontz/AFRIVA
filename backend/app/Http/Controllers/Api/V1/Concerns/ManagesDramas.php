@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\V1\Concerns;
 use App\Exceptions\ApiException;
 use App\Http\Requests\DramaRequest;
 use App\Http\Requests\EpisodeRequest;
-use App\Http\Resources\DramaResource;
+use App\Http\Resources\ManagedDramaResource as DramaResource;
 use App\Http\Resources\StudioEpisodeResource;
 use App\Models\Drama;
 use App\Models\Episode;
@@ -26,6 +26,35 @@ trait ManagesDramas
     /** Company id forced on create/update (studio), or null to take it from the payload (admin). */
     abstract protected function forcedCompanyId(Request $request): ?int;
 
+    /**
+     * Review workflow hook: lets Studio turn "published" into "pending" (submitted for review).
+     *
+     * @param  array<string,mixed>  $data
+     * @return array<string,mixed>
+     */
+    protected function applyReviewRules(array $data, ?Drama $existing): array
+    {
+        return $data;
+    }
+
+    /** Episode review hook: Studio sends new episodes and replaced videos to the admin queue. */
+    protected function episodesNeedReview(): bool
+    {
+        return false;
+    }
+
+    /** Queues [ep] for review (studio only), then refreshes the public episode count. */
+    protected function queueEpisodeReview(Drama $drama, Episode $ep): void
+    {
+        if (! $this->episodesNeedReview()) {
+            return;
+        }
+        $ep->markForReview();
+        $ep->save();
+        $drama->refreshEpisodeCount();
+        \App\Support\CatalogCache::flush();
+    }
+
     protected function findDrama(Request $request, int|string $id): Drama
     {
         return $this->dramaScope($request)->with(['categories', 'tags', 'company'])->findOrFail($id);
@@ -33,7 +62,8 @@ trait ManagesDramas
 
     public function index(Request $request): JsonResponse
     {
-        $q = $this->dramaScope($request)->with(['categories', 'tags', 'company']);
+        $q = $this->dramaScope($request)->with(['categories', 'tags', 'company'])
+            ->withCount(['episodes as episodes_all_count', 'episodes as episodes_pending_count' => fn ($e) => $e->where('review_status', 'pending')]);
         if ($s = trim((string) $request->query('q', ''))) {
             $q->where('title', 'like', "%{$s}%");
         }
@@ -58,7 +88,7 @@ trait ManagesDramas
         if ($forced = $this->forcedCompanyId($request)) {
             $data['company_id'] = $forced;
         }
-        $drama = $content->saveDrama(new Drama, $data, $request);
+        $drama = $content->saveDrama(new Drama, $this->applyReviewRules($data, null), $request);
 
         return $this->ok(new DramaResource($drama), null, 201);
     }
@@ -81,7 +111,7 @@ trait ManagesDramas
             $data['company_id'] = $forced;
         }
 
-        return $this->ok(new DramaResource($content->saveDrama($model, $data, $request)));
+        return $this->ok(new DramaResource($content->saveDrama($model, $this->applyReviewRules($data, $model), $request)));
     }
 
     public function destroy(Request $request, ContentService $content, int $drama): JsonResponse
@@ -105,6 +135,7 @@ trait ManagesDramas
     {
         $model = $this->findDrama($request, $drama);
         $episode = $content->saveEpisode($model, new Episode, $request->validated(), $request);
+        $this->queueEpisodeReview($model, $episode);
 
         return $this->ok(new StudioEpisodeResource($episode), null, 201);
     }
@@ -121,8 +152,14 @@ trait ManagesDramas
     {
         $model = $this->findDrama($request, $drama);
         $ep = $model->episodes()->whereKey($episode)->firstOrFail();
+        $before = [$ep->video_url, $ep->bunny_video_id];
+        $saved = $content->saveEpisode($model, $ep, $request->validated(), $request);
+        // A new video needs a fresh review; text edits keep the episode live.
+        if ([$saved->video_url, $saved->bunny_video_id] !== $before && filled($saved->video_url)) {
+            $this->queueEpisodeReview($model, $saved);
+        }
 
-        return $this->ok(new StudioEpisodeResource($content->saveEpisode($model, $ep, $request->validated(), $request)));
+        return $this->ok(new StudioEpisodeResource($saved));
     }
 
     public function destroyEpisode(Request $request, ContentService $content, int $drama, int $episode): JsonResponse
@@ -179,6 +216,7 @@ trait ManagesDramas
             $ep->video_status = 'processing';
             $ep->save();
         }
+        $this->queueEpisodeReview($model, $ep);
 
         return $this->ok(new StudioEpisodeResource($ep));
     }

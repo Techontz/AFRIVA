@@ -1,7 +1,7 @@
 const user = {
   auth: {
     nameRequired: "Tell us your name",
-    loginRequired: "Enter your email or phone",
+    loginRequired: "Enter your email",
     emailRequired: "Enter your email",
     phoneRequired: "Enter your phone",
     passwordMin: "Use at least 8 characters",
@@ -35,6 +35,7 @@ const user = {
     or: "or",
     googleFailed: "Google sign-in failed. Please try again.",
     googleBusy: "Signing in with Google",
+    googleContinue: "Continue with Google",
   },
   apply: {
     title: "Apply for a studio account",
@@ -209,6 +210,7 @@ const user = {
   },
 
   watch: {
+    aboutEpisode: "About this episode",
     unavailable: "This drama isn't available",
     unavailableHint: "It may have been removed or the link is wrong.",
     browse: "Browse dramas",

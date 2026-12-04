@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { stripLocale } from "@/i18n/config";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useT } from "@/i18n/client";
 import { fmt } from "@/i18n/format";
+import { normalizePage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useApi } from "@/lib/hooks";
 import { cn, initials } from "@/lib/format";
 import type { Role } from "@/lib/types";
 import { LanguageMenu } from "../LanguageMenu";
 import { ThemeToggle } from "../ThemeToggle";
 import { RoleGuard } from "../RoleGuard";
+import { REVIEWS_CHANGED } from "./DramaStatus";
 import { Icon, type IconName } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 
@@ -20,6 +23,25 @@ export interface NavItem {
   label: string;
   icon: IconName;
   exact?: boolean;
+  /** Paginated list whose total is shown as a badge (e.g. the review queue). */
+  countPath?: string;
+  countQuery?: Record<string, string | number>;
+}
+
+/** Small count badge next to a nav item; refreshes when a review decision is made. */
+function NavCount({ path, query }: { path: string; query?: Record<string, string | number> }) {
+  const { data, meta, reload } = useApi<unknown>(path, { ...query, per_page: 1 });
+  useEffect(() => {
+    window.addEventListener(REVIEWS_CHANGED, reload);
+    return () => window.removeEventListener(REVIEWS_CHANGED, reload);
+  }, [reload]);
+  const n = meta?.total ?? (data ? normalizePage({ data }).meta.total : 0);
+  if (!n) return null;
+  return (
+    <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-bold leading-5 text-white">
+      {n > 99 ? "99+" : n}
+    </span>
+  );
 }
 
 export function PortalShell({
@@ -84,6 +106,7 @@ function ShellInner({ title, nav, children }: { title: string; nav: NavItem[]; c
                 <Icon name={item.icon} size={17} />
               </span>
               {item.label}
+              {item.countPath && <NavCount path={item.countPath} query={item.countQuery} />}
             </Link>
           );
         })}

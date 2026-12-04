@@ -42,6 +42,8 @@ android {
     }
 
     compileOptions {
+        // Required by the Google IMA SDK (VAST pre-roll, interactive_media_ads).
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -78,6 +80,8 @@ android {
 
     buildTypes {
         release {
+            // Keep rules for libraries loaded by reflection (AppLovin MAX, Unity Ads, IMA, WorkManager, sign-in).
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
@@ -95,4 +99,11 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // Ads: AppLovin MAX comes with the applovin_max plugin; Unity Ads is mediated
+    // through MAX by its adapter (switch the network on in the MAX dashboard).
+    implementation("com.applovin.mediation:unityads-adapter:4.22.0.0")
 }

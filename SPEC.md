@@ -137,6 +137,18 @@ Company studio (`role:company`) prefix `/studio`:
 - CRUD `/studio/dramas`, CRUD `/studio/dramas/{id}/episodes` (video_url or multipart `video` file upload to `storage/app/public/videos`; poster upload too)
 - `GET /studio/earnings`, `GET /studio/payouts`, `GET/PUT /studio/profile`
 
+## 6a. Monetization (ads) and content review
+
+**Ads** are configured in Admin → Settings (keys in `App\Models\Setting::DEFAULTS`, served by `App\Support\Ads`). Empty ids keep that ad type off; `ads_enabled=0` turns every ad off.
+- `GET /ads/config` (public) → `{enabled, admob:{android:{rewarded,interstitial}, ios:{…}}, rewarded_unlock:{enabled, per_day}, interstitial:{every_episodes, min_minutes}, adsense:{client, slots:{banner, article}}, ads_txt, app_ads_txt}`. The website serves `ads_txt` at `/ads.txt` and `app_ads_txt` at `/app-ads.txt`.
+- **Rewarded unlock** (app only): the 402 `episode_locked` payload carries `unlock.ad_unlock = {available, remaining_today, per_day}` (never available to guests). The app shows a rewarded ad with SSV options `user_id = <user id>`, `custom_data = "episode:<id>"`. Google calls `GET /ads/admob/ssv` (signature verified against Google's published keys; one `ad_rewards` row per `transaction_id`), which unlocks the episode (`episode_unlocks.method = "ad"`, no company earnings) within `ad_unlocks_per_day`. The app then calls `POST /episodes/{id}/unlock {method:"ad"}` → 200, or 409 `ad_reward_pending` (retry), 429 `ad_limit_reached`, 403 `ads_disabled`. With `admob_ssv_required=0` the unlock call is trusted without the callback (still capped).
+- **Interstitials**: at most one every `interstitial_every_episodes` episode changes and `interstitial_min_minutes` apart; never for VIP time subscribers. No banners or app-open ads in the app.
+- **AdSense** (website): a few slots on the viewer site only (not admin/studio, player, checkout or account pages), hidden for VIP subscribers.
+
+**Content review**: `dramas.status` ∈ `draft | pending | published | rejected`. A studio sending `published` submits for review (`pending`, `submitted_at`); a drama that is already live stays live while edited, and `draft` takes it down. Super admin: `GET /admin/dramas?status=pending`, `POST /admin/dramas/{id}/approve`, `POST /admin/dramas/{id}/reject {reason}` (stored in `review_note`); `GET /admin/dashboard` returns `pending_reviews`. New studios are themselves approved through the "Request to post" application (`/apply`).
+
+**Descriptions**: `dramas.description` (≤50,000 chars) and `episodes.description` (≤20,000) hold long write-ups in a small Markdown subset (`## ` headings, `**bold**`, `*italic*`, `- ` lists, blank-line paragraphs). Returned by the drama detail, play and admin/studio endpoints (not in list payloads); `synopsis` stays the short blurb.
+
 ## 7. Seed data
 
 - Super admin: `admin@afriva.com` / `password`

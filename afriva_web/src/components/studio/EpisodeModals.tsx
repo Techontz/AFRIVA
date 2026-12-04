@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { EpisodeVideoInput, UploadProgress, type EpisodeVideoValue } from "@/components/portal/EpisodeVideo";
 import { OrientationPicker } from "@/components/portal/Orientation";
+import { RichTextEditor } from "@/components/portal/RichTextEditor";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
@@ -23,6 +24,7 @@ export const SAMPLE_VIDEOS = [
 interface EpisodeFormState {
   number: string;
   title: string;
+  description: string;
   video: EpisodeVideoValue;
   thumbnail_url: string;
   duration_seconds: string;
@@ -53,6 +55,7 @@ function EpisodeForm({
   const [f, setF] = useState<EpisodeFormState>(() => ({
     number: String(episode?.number ?? defaultNumber),
     title: episode?.title ?? "",
+    description: episode?.description ?? "",
     // Upload is the primary path; keep "paste a URL" for episodes that already use one.
     video: { mode: initialUrl ? "url" : "upload", url: initialUrl, file: null },
     thumbnail_url: episode?.thumbnail_url ?? "",
@@ -96,6 +99,7 @@ function EpisodeForm({
     const body: Record<string, unknown> = {
       number: Number(f.number),
       title: f.title || null,
+      description: f.description.trim() ? f.description : null,
       thumbnail_url: f.thumbnail_url || null,
       duration_seconds: f.duration_seconds ? Number(f.duration_seconds) : null,
       is_free: f.is_free,
@@ -170,6 +174,18 @@ function EpisodeForm({
           <Input id="ep-dur" type="number" min={0} value={f.duration_seconds} onChange={(e) => set("duration_seconds", e.target.value)} placeholder="90" />
         </Field>
       </div>
+      <Field label={t.description} htmlFor="ep-description" hint={t.descriptionHint} error={err("description")}>
+        <RichTextEditor
+          id="ep-description"
+          value={f.description}
+          onChange={(v) => set("description", v)}
+          maxLength={20000}
+          minRows={4}
+          adsenseHint={false}
+          disabled={saving}
+          invalid={!!err("description")}
+        />
+      </Field>
       <Checkbox checked={f.is_free} onChange={(v) => set("is_free", v)} label={t.freeToWatch} />
       <div className="flex justify-end gap-2 pt-1">
         <Button type="button" variant="ghost" onClick={onCancel}>

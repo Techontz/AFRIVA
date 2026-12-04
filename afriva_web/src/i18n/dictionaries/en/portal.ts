@@ -18,6 +18,13 @@ const portal = {
     upload: "Upload",
     chooseImage: "Choose image file…",
     chooseVideo: "Choose video file…",
+    remove: "Remove",
+  },
+  episodeReview: {
+    live: "Live",
+    pending: "Waiting for approval",
+    rejected: "Rejected",
+    column: "Review",
   },
   video: {
     upload: "Upload video",
@@ -54,6 +61,33 @@ const portal = {
       ready: "Ready",
       failed: "Failed",
     },
+  },
+  richText: {
+    toolbar: "Formatting",
+    heading: "Heading",
+    bold: "Bold",
+    italic: "Italic",
+    bullet: "Bullet list",
+    write: "Write",
+    preview: "Preview",
+    emptyPreview: "Nothing to preview yet.",
+    headingSample: "Heading",
+    boldSample: "bold text",
+    italicSample: "italic text",
+    bulletSample: "List item",
+    words: { one: "{n} word", other: "{n} words" },
+    chars: "{n} / {max} characters",
+    syntax: "## Heading · **bold** · *italic* · - list item · blank line = new paragraph",
+    adsenseHint: "Aim for 300+ words of original writing: detailed pages help Google AdSense approve the site.",
+    adsenseOk: "Great length for search engines and AdSense.",
+  },
+  review: {
+    status: {
+      draft: "Draft",
+      pending: "Pending review",
+      published: "Published",
+      rejected: "Rejected",
+    } as Record<string, string>,
   },
 };
 

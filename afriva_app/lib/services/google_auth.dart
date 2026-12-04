@@ -87,15 +87,22 @@ class PluginGoogleAuth implements GoogleAuth {
     } on GoogleSignInException catch (e) {
       switch (e.code) {
         case GoogleSignInExceptionCode.canceled:
-          return null;
+          // Credential Manager also reports configuration problems (e.g. "[16] Account reauth failed")
+          // as "canceled". Only a plain user cancel stays silent; anything with a reason is surfaced.
+          final d = (e.description ?? '').trim();
+          if (d.isEmpty || d.toLowerCase().contains('user canceled') || d.toLowerCase().contains('cancelled by user')) {
+            return null;
+          }
+          debugPrint('[google] canceled: $d');
+          throw GoogleAuthException(GoogleAuthFailure.failed, 'canceled: $d');
         case GoogleSignInExceptionCode.clientConfigurationError:
         case GoogleSignInExceptionCode.providerConfigurationError:
         case GoogleSignInExceptionCode.uiUnavailable:
           debugPrint('[google] ${e.code}: ${e.description}');
-          throw GoogleAuthException(GoogleAuthFailure.unavailable, e.description);
+          throw GoogleAuthException(GoogleAuthFailure.unavailable, '${e.code.name}: ${e.description}');
         default:
           debugPrint('[google] ${e.code}: ${e.description}');
-          throw GoogleAuthException(GoogleAuthFailure.failed, e.description);
+          throw GoogleAuthException(GoogleAuthFailure.failed, '${e.code.name}: ${e.description}');
       }
     } on GoogleAuthException {
       rethrow;

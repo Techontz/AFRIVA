@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DramaStatusPill } from "@/components/portal/DramaStatus";
 import { DataTable, PageHeader, Pagination, SearchBox, Thumb, Toolbar } from "@/components/portal/Kit";
 import { Button } from "@/components/ui/Button";
-import { ApiDownState, EmptyState, Pill, StatusPill } from "@/components/ui/Feedback";
-import { Select, Toggle } from "@/components/ui/Form";
+import { ApiDownState, EmptyState, Pill } from "@/components/ui/Feedback";
+import { Select } from "@/components/ui/Form";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { useT } from "@/i18n/client";
@@ -14,12 +15,13 @@ import { fmt } from "@/i18n/format";
 import { api, errorMessage } from "@/lib/api";
 import { formatCompact, formatNumber } from "@/lib/format";
 import { useDebounced, useList } from "@/lib/hooks";
-import type { Drama } from "@/lib/types";
+import type { Drama, DramaStatus } from "@/lib/types";
 
 export default function StudioDramasPage() {
   const s = useT().studio;
   const t = s.dramas;
   const tc = useT().common;
+  const review = useT().portal.review.status;
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
@@ -35,13 +37,16 @@ export default function StudioDramasPage() {
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
 
-  const togglePublish = async (d: Drama) => {
-    const next = d.status === "published" ? "draft" : "published";
+  /** "published" = submit for review; the API answers with the real status (usually `pending`). */
+  const changeStatus = async (d: Drama, next: "draft" | "published") => {
     setBusy(d.id);
     try {
-      await api.put(`/studio/dramas/${d.id}`, { status: next });
-      setItems((list) => list.map((x) => (x.id === d.id ? { ...x, status: next } : x)));
-      toast.success(fmt(next === "published" ? t.live : t.toDrafts, { title: d.title }));
+      const updated = await api.put<Drama>(`/studio/dramas/${d.id}`, { status: next });
+      const status: DramaStatus = updated?.status ?? (next === "published" ? "pending" : "draft");
+      setItems((list) => list.map((x) => (x.id === d.id ? { ...x, ...updated, status } : x)));
+      toast.success(
+        fmt(status === "published" ? t.live : status === "pending" ? t.submittedX : t.toDrafts, { title: d.title }),
+      );
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -68,7 +73,14 @@ export default function StudioDramasPage() {
     <>
       <PageHeader
         title={t.title}
-        description={t.description}
+        description={
+          <>
+            {t.description}
+            <span className="mt-1 flex items-center gap-1.5 text-xs text-text-dim">
+              <Icon name="shield" size={13} /> {t.reviewHint}
+            </span>
+          </>
+        }
         actions={
           <Button href="/studio/dramas/new" size="sm">
             <Icon name="plus" size={16} /> {t.newDrama}
@@ -94,8 +106,11 @@ export default function StudioDramasPage() {
           aria-label={t.filterStatus}
         >
           <option value="">{t.allStatuses}</option>
-          <option value="published">{tc.status.published}</option>
-          <option value="draft">{tc.status.draft}</option>
+          {(["draft", "pending", "published", "rejected"] as const).map((st) => (
+            <option key={st} value={st}>
+              {review[st]}
+            </option>
+          ))}
         </Select>
       </Toolbar>
 
@@ -136,21 +151,47 @@ export default function StudioDramasPage() {
                 </div>
               ),
             },
-            { key: "status", header: s.cols.status, render: (d) => <StatusPill status={d.status ?? "draft"} /> },
+            {
+              key: "status",
+              header: s.cols.status,
+              render: (d) => (
+                <div className="max-w-[220px]">
+                  <DramaStatusPill status={d.status} />
+                  {d.status === "rejected" && d.review_note && (
+                    <p className="mt-1 line-clamp-2 text-xs text-danger" title={d.review_note}>
+                      {fmt(t.rejectedReason, { reason: d.review_note })}
+                    </p>
+                  )}
+                </div>
+              ),
+            },
             { key: "eps", header: s.cols.episodes, render: (d) => formatNumber(d.total_episodes) },
             { key: "views", header: s.cols.views, render: (d) => formatCompact(d.views) },
             {
               key: "publish",
-              header: s.cols.published,
-              render: (d) => (
-                <Toggle
-                  size="sm"
-                  label={fmt(t.publishX, { title: d.title })}
-                  checked={d.status === "published"}
-                  disabled={busy === d.id}
-                  onChange={() => togglePublish(d)}
-                />
-              ),
+              header: t.publishing,
+              render: (d) =>
+                d.status === "published" ? (
+                  <Button size="sm" variant="ghost" loading={busy === d.id} onClick={() => changeStatus(d, "draft")}>
+                    {t.unpublish}
+                  </Button>
+                ) : d.status === "pending" ? (
+                  <span className="text-xs text-text-dim">{t.awaiting}</span>
+                ) : d.status === "rejected" ? (
+                  // Resubmitting happens on the edit page, next to the reviewer's note.
+                  <Button size="sm" variant="secondary" href={`/studio/dramas/${d.id}`}>
+                    <Icon name="edit" size={14} /> {t.resubmit}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={busy === d.id}
+                    onClick={() => changeStatus(d, "published")}
+                  >
+                    <Icon name="upload" size={14} /> {t.submit}
+                  </Button>
+                ),
             },
             {
               key: "actions",

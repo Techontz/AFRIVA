@@ -7,6 +7,30 @@ import { StreamVideo } from "../site/StreamVideo";
 import { Icon } from "../ui/Icon";
 import { inputClass } from "../ui/Form";
 
+/**
+ * Shrinks a picked image in the browser (longest side 1280px, JPEG) so covers stay small
+ * and never hit the server's upload size limit. Returns the original file if it cannot.
+ */
+export async function shrinkImage(file: File, max = 1280): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif" || file.type === "image/svg+xml") return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.86));
+    if (!blob || (blob.size >= file.size && scale === 1)) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 export interface MediaValue {
   url: string;
   file: File | null;
@@ -23,7 +47,7 @@ export function MediaInput({
   onChange,
   accept = "image/*",
   kind = "image",
-  aspect = "aspect-[3/4]",
+  aspect = "aspect-[9/16]",
 }: {
   label: string;
   value: MediaValue;
@@ -83,17 +107,29 @@ export function MediaInput({
             type="file"
             accept={accept}
             className="sr-only"
-            onChange={(e) => {
-              const f = e.target.files?.[0] ?? null;
+            onChange={async (e) => {
+              const picked = e.target.files?.[0] ?? null;
+              e.target.value = "";
+              const f = picked && kind === "image" ? await shrinkImage(picked) : picked;
               onChange({ url: value.url, file: f });
             }}
           />
         </label>
       )}
       {kind === "image" && shown && (
-        <div className={cn("w-28 overflow-hidden rounded-lg border border-border bg-surface-2", aspect)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shown} alt="" className="h-full w-full object-cover" />
+        <div className="flex items-end gap-2">
+          <div className={cn("w-28 overflow-hidden rounded-lg border border-border bg-surface-2", aspect)}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shown} alt="" className="h-full w-full object-cover" />
+          </div>
+          <button
+            type="button"
+            onClick={() => onChange({ url: "", file: null })}
+            className="flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-text-muted transition hover:bg-danger hover:text-white"
+          >
+            <Icon name="trash" size={13} />
+            {t.remove}
+          </button>
         </div>
       )}
       {kind === "video" && shown && (

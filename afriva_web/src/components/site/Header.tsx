@@ -18,6 +18,13 @@ import { roleUrl } from "@/lib/portals";
 
 type NavLink = { href: string; label: string; icon: IconName };
 
+/** Creator entry point: viewers apply for a studio account, studios go straight to a new upload. */
+function uploadHref(role: string | undefined): string | null {
+  if (role === "viewer") return "/apply";
+  if (role === "company") return roleUrl("company", "/studio/dramas/new");
+  return null;
+}
+
 function mainNav(t: Dictionary["common"]["nav"]): NavLink[] {
   return [
     { href: "/", label: t.home, icon: "home" },
@@ -62,7 +69,6 @@ function UserMenu() {
   const { user, logout } = useAuth();
   const t = useT().common.header;
   const nav = useT().common.nav;
-  const creatorT = useT().creator as Dictionary["creator"] | undefined;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -79,7 +85,8 @@ function UserMenu() {
     { href: "/account?tab=payments", label: t.payments, icon: "wallet" },
     { href: "/vip", label: vip ? t.vipCoins : t.goVip, icon: "crown" },
   ];
-  if (user.role === "viewer" && creatorT) items.push({ href: "/apply", label: creatorT.requestToPost, icon: "film" });
+  const upload = uploadHref(user.role);
+  if (upload) items.push({ href: upload, label: t.uploadWork, icon: "upload" });
   if (user.role === "super_admin") items.unshift({ href: roleUrl("super_admin", "/admin"), label: t.adminPortal, icon: "shield" });
   if (user.role === "company") items.unshift({ href: roleUrl("company", "/studio"), label: t.studioPortal, icon: "film" });
 
@@ -278,7 +285,13 @@ function HeaderInner() {
               <SearchField onDone={() => setMenuOpen(false)} />
             </div>
             <nav className="flex-1 overflow-y-auto px-2" aria-label={nav.mobile}>
-              {[...NAV, { href: "/foryou", label: nav.forYou, icon: "play" as IconName }, { href: "/vip", label: nav.vip, icon: "crown" as IconName }, ...(user ? [{ href: "/account", label: t.myAccount, icon: "user" as IconName }] : [])].map((n) => (
+              {[
+                ...NAV,
+                { href: "/foryou", label: nav.forYou, icon: "play" as IconName },
+                { href: "/vip", label: nav.vip, icon: "crown" as IconName },
+                ...(user ? [{ href: "/account", label: t.myAccount, icon: "user" as IconName }] : []),
+                ...(uploadHref(user?.role) ? [{ href: uploadHref(user?.role)!, label: t.uploadWork, icon: "upload" as IconName }] : []),
+              ].map((n) => (
                 <Link
                   key={n.href}
                   href={n.href}

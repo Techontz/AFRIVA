@@ -148,7 +148,7 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 24),
           const Center(child: AfrivaLogo(size: 18)),
           const SizedBox(height: 8),
-          Center(child: Text(l.settingsFooter('1.0.0'), style: text.labelSmall)),
+          Center(child: Text(l.settingsFooter('1.0.7'), style: text.labelSmall)),
         ],
       ),
     );

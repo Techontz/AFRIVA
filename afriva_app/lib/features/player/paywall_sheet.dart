@@ -10,6 +10,7 @@ import '../../l10n/l10n.dart';
 import '../../models/drama.dart';
 import '../../models/episode.dart';
 import '../../models/json.dart';
+import '../../services/ads_service.dart';
 import '../../services/player_service.dart';
 import '../../state/auth_state.dart';
 import '../../widgets/badges.dart';
@@ -51,23 +52,93 @@ class _PaywallBody extends StatefulWidget {
 class _PaywallBodyState extends State<_PaywallBody> {
   String? _busy;
 
+  /// "Watch an ad to unlock" is offered (logged in, server allows it, a
+  /// rewarded unit exists and the SDK is ready).
+  bool _adOffered = false;
+
+  /// The ad was watched but the server had not confirmed it yet: the next
+  /// tap only re-checks, without another ad.
+  bool _adAwaitingConfirm = false;
+
   int get _coinsRequired =>
       widget.info.coinsRequired > 0 ? widget.info.coinsRequired : widget.drama.coinsPerEpisode;
 
+  @override
+  void initState() {
+    super.initState();
+    final auth = context.read<AuthState>();
+    final ads = context.read<AdsService?>();
+    if (ads != null && auth.isLoggedIn && !widget.info.requiresLogin && widget.info.adUnlock.available) {
+      // Starts loading the ad now so it is ready when the viewer taps.
+      ads.prepareRewarded().then((ok) {
+        if (mounted && ok) setState(() => _adOffered = true);
+      });
+    }
+  }
+
   Future<void> _unlock(String method) async {
     setState(() => _busy = method);
-    final auth = context.read<AuthState>();
     try {
-      final data = await context.read<PlayerService>().unlock(widget.episode.id, method);
-      final coins = asIntOrNull(data['user_coins'] ?? data['coins'] ?? asMap(data['user'])['coins']);
-      if (coins != null) auth.setCoins(coins);
-      auth.refresh();
-      Haptics.success();
-      if (mounted) Navigator.of(context).pop(PaywallResult.unlocked);
+      _unlocked(await context.read<PlayerService>().unlock(widget.episode.id, method));
     } catch (e) {
       if (mounted) {
         setState(() => _busy = null);
         showSnack(context, errorMessage(e), error: true);
+      }
+    }
+  }
+
+  void _unlocked(Json data) {
+    final auth = context.read<AuthState>();
+    final coins = asIntOrNull(data['user_coins'] ?? data['coins'] ?? asMap(data['user'])['coins']);
+    if (coins != null) auth.setCoins(coins);
+    auth.refresh();
+    Haptics.success();
+    if (mounted) Navigator.of(context).pop(PaywallResult.unlocked);
+  }
+
+  Future<void> _watchAd() async {
+    final l = context.l10n;
+    final user = context.read<AuthState>().user;
+    final ads = context.read<AdsService?>();
+    final player = context.read<PlayerService>();
+    if (user == null || ads == null) return;
+    setState(() => _busy = 'ad');
+    String? error;
+    try {
+      if (!_adAwaitingConfirm) {
+        final r = await ads.showRewardedForEpisode(episodeId: widget.episode.id, userId: user.id);
+        if (r != RewardedResult.earned) {
+          error = r == RewardedResult.failed ? l.adNoFill : l.adNotFinished;
+          return;
+        }
+      }
+      try {
+        final data = await player.unlockWithAd(widget.episode.id);
+        _adAwaitingConfirm = false;
+        if (mounted) _unlocked(data);
+      } on AdRewardPendingException {
+        _adAwaitingConfirm = true;
+        error = l.adConfirmFailed;
+      }
+    } on ApiException catch (e) {
+      _adAwaitingConfirm = false;
+      switch (e.code) {
+        case 'ad_limit_reached':
+          error = l.adLimitReached;
+          _adOffered = false;
+        case 'ads_disabled':
+          error = l.adUnlockUnavailable;
+          _adOffered = false;
+        default:
+          error = e.message;
+      }
+    } catch (e) {
+      error = errorMessage(e);
+    } finally {
+      if (mounted && error != null) {
+        setState(() => _busy = null);
+        showSnack(context, error, error: true);
       }
     }
   }
@@ -119,6 +190,26 @@ class _PaywallBodyState extends State<_PaywallBody> {
           _VipCard(onTap: _busy == null ? () => _openStore() : null),
           const SizedBox(height: 12),
 
+          // Free: watch a rewarded ad (logged-in viewers, daily cap).
+          if (loggedIn && _adOffered) ...[
+            PillButton(
+              label: l.adUnlockWatch(widget.episode.number),
+              icon: Icons.smart_display_rounded,
+              expand: true,
+              height: 46,
+              fontSize: 14,
+              loading: _busy == 'ad',
+              onPressed: _busy == null ? _watchAd : null,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l.adUnlockHint(widget.info.adUnlock.remainingToday),
+              textAlign: TextAlign.center,
+              style: text.labelSmall!.copyWith(color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 12),
+          ],
+
           if (!loggedIn) ...[
             PillButton(
               label: l.paywallLoginToUnlock,
@@ -133,8 +224,14 @@ class _PaywallBodyState extends State<_PaywallBody> {
                 children: [
                   Row(
                     children: [
-                      Text(l.paywallUnlockWithCoins, style: text.titleSmall),
-                      const Spacer(),
+                      Expanded(
+                        child: Text(
+                          l.paywallUnlockWithCoins,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleSmall,
+                        ),
+                      ),
                       Text('${l.paywallBalance} ', style: text.labelSmall),
                       CoinAmount(balance, size: 13),
                     ],

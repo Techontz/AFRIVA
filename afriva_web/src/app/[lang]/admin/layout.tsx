@@ -19,7 +19,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/[lang]/adm
   const nav: NavItem[] = [
     { href: "/admin", label: n.dashboard, icon: "chart", exact: true },
     { href: "/admin/companies", label: n.companies, icon: "building" },
-    { href: "/admin/dramas", label: n.dramas, icon: "film" },
+    { href: "/admin/reviews", label: n.reviews, icon: "check", countPath: "/admin/episodes/review", countQuery: { status: "pending" } },
+    { href: "/admin/dramas", label: n.dramas, icon: "film", countPath: "/admin/dramas", countQuery: { status: "pending" } },
     { href: "/admin/plans", label: n.plans, icon: "crown" },
     { href: "/admin/categories", label: n.categories, icon: "tag" },
     { href: "/admin/payment-methods", label: n.paymentMethods, icon: "card" },
@@ -30,7 +31,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/[lang]/adm
     { href: "/admin/settings", label: n.settings, icon: "settings" },
   ];
   return (
-    <I18nProvider locale={locale} messages={{ portal: t.portal, admin: t.admin, creator: t.creator }}>
+    <I18nProvider locale={locale} messages={{ portal: t.portal, admin: t.admin, studio: t.studio, creator: t.creator }}>
       <Suspense fallback={<PortalFallback />}>
         <PortalShell role="super_admin" title={t.admin.meta.title} nav={nav}>
           {children}

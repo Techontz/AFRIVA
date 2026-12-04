@@ -3,12 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ProductionScene } from "./ProductionScene";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useT } from "@/i18n/client";
 import { fmt } from "@/i18n/format";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import type { VastConfig } from "@/lib/ads";
+import { isVip, useAuth } from "@/lib/auth";
 import { cn, formatCompact, formatNumber } from "@/lib/format";
 import type { DramaDetail, Episode, PlayData, UnlockInfo } from "@/lib/types";
 import { Button, buttonClass } from "../ui/Button";
@@ -17,8 +18,10 @@ import { Toggle } from "../ui/Form";
 import { Icon } from "../ui/Icon";
 import { useDismiss } from "../LanguageMenu";
 import { Modal } from "../ui/Modal";
+import { RichText } from "../ui/RichText";
 import { EpisodeGrid } from "./EpisodeGrid";
 import { StreamVideo } from "./StreamVideo";
+import { VastPreroll } from "./VastPreroll";
 
 type PlayState =
   | { kind: "loading" }
@@ -28,6 +31,7 @@ type PlayState =
   | { kind: "error"; message: string };
 
 const AUTOPLAY_KEY = "afriva_autoplay";
+const PREROLL_KEY = "afriva_preroll_seen";
 const QUALITY_KEY = "afriva_quality";
 
 /** A null `video_url` means the video is still uploading / encoding. */
@@ -53,7 +57,32 @@ function readQuality(): number | null {
   }
 }
 
-export function WatchPlayer({ slug, initialNumber }: { slug: string; initialNumber: number }) {
+/** Episode ids whose pre-roll already ran in this browser session. */
+function readPrerollSeen(): Set<number> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const ids = JSON.parse(window.sessionStorage.getItem(PREROLL_KEY) || "[]") as unknown;
+    return new Set(Array.isArray(ids) ? ids.filter((n): n is number => typeof n === "number") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * `vast`: pre-roll before every episode (null = off). `belowPlayer`: the ad slot under the player,
+ * rendered by the server page.
+ */
+export function WatchPlayer({
+  slug,
+  initialNumber,
+  vast = null,
+  belowPlayer,
+}: {
+  slug: string;
+  initialNumber: number;
+  vast?: VastConfig | null;
+  belowPlayer?: ReactNode;
+}) {
   const { user, loading: authLoading, refresh, setUser } = useAuth();
   const t = useT().user.watch;
   const [drama, setDrama] = useState<DramaDetail | null>(null);
@@ -67,6 +96,7 @@ export function WatchPlayer({ slug, initialNumber }: { slug: string; initialNumb
   const [quality, setQuality] = useState<number | null>(readQuality);
   const [qualities, setQualities] = useState<number[]>([]);
   const [activeQuality, setActiveQuality] = useState<number | null>(null);
+  const [prerollSeen, setPrerollSeen] = useState<Set<number>>(readPrerollSeen);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
   const numberRef = useRef(number);
@@ -168,6 +198,31 @@ export function WatchPlayer({ slug, initialNumber }: { slug: string; initialNumb
     [user, episodeId],
   );
 
+  // Pre-roll: once per episode per session, never for VIP members, only once the episode can play.
+  const prerollFor =
+    vast && !isVip(user) && state.kind === "ready" && state.play.video_url && episodeId && !prerollSeen.has(episodeId)
+      ? episodeId
+      : null;
+
+  const endPreroll = useCallback(() => {
+    if (!episodeId) return;
+    setPrerollSeen((seen) => {
+      const next = new Set(seen).add(episodeId);
+      try {
+        window.sessionStorage.setItem(PREROLL_KEY, JSON.stringify([...next].slice(-200)));
+      } catch {
+        /* private mode: remembered for this page only */
+      }
+      return next;
+    });
+    const v = videoRef.current;
+    // Start the episode; if the browser refuses sound without a tap, start it muted instead.
+    v?.play().catch(() => {
+      v.muted = true;
+      v.play().catch(() => {});
+    });
+  }, [episodeId]);
+
   const onEnded = () => {
     saveProgress(true);
     if (autoplay && nextNumber) goTo(nextNumber);
@@ -259,6 +314,8 @@ export function WatchPlayer({ slug, initialNumber }: { slug: string; initialNumb
   }
 
   const landscape = episode.orientation === "landscape";
+  // The play response is the freshest copy of the episode; the detail list may carry it too.
+  const episodeDescription = (play?.episode.id === episode.id ? play.episode.description : null) ?? episode.description ?? null;
   const unlockInfo = state.kind === "locked" ? state.unlock : null;
   const coinsRequired = unlockInfo?.coins_required ?? drama.coins_per_episode;
   const userCoins = user ? (unlockInfo?.user_coins ?? user.coins) : 0;
@@ -298,7 +355,7 @@ export function WatchPlayer({ slug, initialNumber }: { slug: string; initialNumb
                 poster={episode.thumbnail_url ?? undefined}
                 className="h-full w-full bg-black object-contain"
                 controls
-                autoPlay
+                autoPlay={!prerollFor}
                 playsInline
                 controlsList="nodownload"
                 onTimeUpdate={() => saveProgress()}
@@ -343,6 +400,10 @@ export function WatchPlayer({ slug, initialNumber }: { slug: string; initialNumb
               </div>
             )}
 
+            {prerollFor && vast && (
+              <VastPreroll key={prerollFor} tagUrl={vast.tagUrl} skipAfter={vast.skipAfter} video={videoRef} onDone={endPreroll} />
+            )}
+
             {state.kind === "ready" && qualities.length > 0 && (
               <QualityMenu qualities={qualities} value={quality} active={activeQuality} onChange={chooseQuality} />
             )}
@@ -377,6 +438,9 @@ export function WatchPlayer({ slug, initialNumber }: { slug: string; initialNumb
               {t.next} <Icon name="skip-next" size={15} />
             </button>
           </div>
+
+          {/* The site's first ad slot: one banner under the player. */}
+          {belowPlayer && <div className="mt-5 w-full px-4 empty:hidden sm:px-0">{belowPlayer}</div>}
         </div>
 
         {/* Info + episode panel */}
@@ -385,6 +449,7 @@ export function WatchPlayer({ slug, initialNumber }: { slug: string; initialNumb
             wide={landscape}
             drama={drama}
             number={number}
+            episodeDescription={episodeDescription}
             onSelect={(ep) => goTo(ep.number)}
             autoplay={autoplay}
             onAutoplay={toggleAutoplay}
@@ -551,6 +616,7 @@ function QualityMenu({
 function EpisodePanel({
   drama,
   number,
+  episodeDescription,
   onSelect,
   autoplay,
   onAutoplay,
@@ -559,6 +625,7 @@ function EpisodePanel({
   wide?: boolean;
   drama: DramaDetail;
   number: number;
+  episodeDescription?: string | null;
   onSelect: (ep: Episode) => void;
   autoplay: boolean;
   onAutoplay: (v: boolean) => void;
@@ -579,6 +646,16 @@ function EpisodePanel({
           </div>
         </Link>
         <p className="mt-4 line-clamp-4 text-sm leading-relaxed text-text-muted">{drama.synopsis}</p>
+        {episodeDescription?.trim() && (
+          // Collapsed by default so the player area stays clean; keyed so it closes when the episode changes.
+          <details key={number} className="group mt-4 rounded-xl bg-text/5 px-4 py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-text [&::-webkit-details-marker]:hidden">
+              {t.aboutEpisode}
+              <Icon name="chevron-down" size={16} className="text-text-dim transition-transform group-open:rotate-180" />
+            </summary>
+            <RichText text={episodeDescription} size="sm" className="mt-3 max-h-[50vh] overflow-y-auto pr-1" />
+          </details>
+        )}
         <div className="mt-4 flex items-center justify-between">
           <span className="text-sm font-semibold text-text-muted">{t.autoplay}</span>
           <Toggle checked={autoplay} onChange={onAutoplay} label={t.autoplay} size="sm" />

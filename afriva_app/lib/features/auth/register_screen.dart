@@ -24,9 +24,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _name = TextEditingController();
   final _contact = TextEditingController();
   final _password = TextEditingController();
-  bool _usePhone = true;
-  /// The phone (or email) form opens after "Continue with phone number".
-  bool _formOpen = false;
   bool _obscure = true;
   bool _busy = false;
   String? _error;
@@ -51,8 +48,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       await context.read<AuthState>().register(
             name: _name.text,
-            email: _usePhone ? null : _contact.text,
-            phone: _usePhone ? _contact.text : null,
+            email: _contact.text,
             password: _password.text,
           );
       Haptics.success();
@@ -64,7 +60,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         _error = e.message;
         _fieldErrors = {
           'name': e.fieldError('name'),
-          'contact': e.fieldError(_usePhone ? 'phone' : 'email'),
+          'contact': e.fieldError('email'),
           'password': e.fieldError('password'),
         };
       });
@@ -86,22 +82,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  void _openForm({required bool phone}) {
-    Haptics.tap();
-    setState(() {
-      _formOpen = true;
-      _usePhone = phone;
-      _contact.clear();
-      _fieldErrors = {};
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final l = context.l10n;
-    // With no social sign-in configured, the form is the only way in, so show it straight away.
-    final open = _formOpen || !GoogleAuthSection.anyAvailable(context);
     return AuthScaffold(
       title: l.registerTitle,
       subtitle: l.registerSubtitle,
@@ -118,23 +102,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           onSignedIn: _onSignedIn,
           onError: (m) => setState(() => _error = m),
         ),
-        // 3: phone number.
-        AnimatedSize(
-          duration: AppMotion.normal,
-          curve: AppMotion.curve,
-          alignment: Alignment.topCenter,
-          child: open
-              ? Padding(
-                  padding: EdgeInsets.only(top: GoogleAuthSection.anyAvailable(context) ? 22 : 0),
-                  child: _buildForm(text, l),
-                )
-              : Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: _PhoneChoiceButton(
-                    label: l.actionContinueWithPhone,
-                    onPressed: _busy ? null : () => _openForm(phone: true),
-                  ),
-                ),
+        // Email + password (sign-up by phone number was removed).
+        Padding(
+          padding: EdgeInsets.only(top: GoogleAuthSection.anyAvailable(context) ? 22 : 0),
+          child: _buildForm(text, l),
         ),
         const SizedBox(height: 18),
         Text(
@@ -166,24 +137,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
         children: [
           TextFormField(
             controller: _contact,
-            keyboardType: _usePhone ? TextInputType.phone : TextInputType.emailAddress,
+            keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
-            autofocus: _formOpen,
-            autofillHints: [_usePhone ? AutofillHints.telephoneNumber : AutofillHints.email],
+            autofillHints: const [AutofillHints.email],
             decoration: InputDecoration(
-              labelText: _usePhone ? l.fieldPhoneNumber : l.fieldEmail,
-              hintText: _usePhone ? '0712 345 678' : 'you@example.com',
-              prefixIcon: Icon(_usePhone ? Icons.phone_iphone_rounded : Icons.mail_outline_rounded),
+              labelText: l.fieldEmail,
+              hintText: 'you@example.com',
+              prefixIcon: const Icon(Icons.mail_outline_rounded),
               errorText: _fieldErrors['contact'],
             ),
             validator: (v) {
               final t = v?.trim() ?? '';
-              if (t.isEmpty) return _usePhone ? l.validatePhoneRequired : l.validateEmailRequired;
-              if (!_usePhone && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t)) {
+              if (t.isEmpty) return l.validateEmailRequired;
+              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t)) {
                 return l.validateEmailInvalid;
-              }
-              if (_usePhone && t.replaceAll(RegExp(r'\D'), '').length < 9) {
-                return l.validatePhoneInvalid;
               }
               return null;
             },
@@ -223,54 +190,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           const SizedBox(height: 22),
           PillButton(label: l.actionCreateAccount, expand: true, loading: _busy, onPressed: _submit),
-          const SizedBox(height: 4),
-          Center(
-            child: TextButton(
-              onPressed: _busy ? null : () => _openForm(phone: !_usePhone),
-              child: Text(
-                _usePhone ? l.registerWithEmail : l.registerWithPhone,
-                style: text.labelMedium!.copyWith(color: AppColors.textMuted),
-              ),
-            ),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-/// Outlined pill matching the Google and Facebook buttons.
-class _PhoneChoiceButton extends StatelessWidget {
-  const _PhoneChoiceButton({required this.label, this.onPressed});
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      shape: StadiumBorder(side: BorderSide(color: AppColors.border)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: SizedBox(
-          height: 50,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.phone_iphone_rounded, size: 20, color: AppColors.primary),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

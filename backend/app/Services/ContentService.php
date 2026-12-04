@@ -59,8 +59,8 @@ class ContentService
     {
         return DB::transaction(function () use ($drama, $data, $request) {
             $fields = collect($data)->only([
-                'company_id', 'title', 'synopsis', 'poster_url', 'backdrop_url', 'free_episodes', 'coins_per_episode',
-                'status', 'is_featured', 'badge', 'language', 'release_date',
+                'company_id', 'title', 'synopsis', 'description', 'poster_url', 'backdrop_url', 'free_episodes', 'coins_per_episode',
+                'status', 'is_featured', 'badge', 'language', 'release_date', 'review_note', 'submitted_at',
             ])->all();
             // Clients may echo back signed CDN URLs from our responses: store them unsigned.
             foreach (['poster_url', 'backdrop_url'] as $key) {
@@ -107,10 +107,23 @@ class ContentService
     {
         $displaced = [];
 
+        // "Add episode" with the number of an existing episode that has no video yet (a placeholder,
+        // or a row left behind by an upload that failed) fills that episode instead of failing.
+        if (! $episode->exists && ! empty($data['number'])) {
+            // "uploading"/"failed" means the video never reached the host, so the row is still empty.
+            $empty = Episode::where('drama_id', $drama->id)->where('number', (int) $data['number'])
+                ->where(fn ($q) => $q->whereNull('video_url')->orWhere('video_url', ''))
+                ->where(fn ($q) => $q->whereNull('video_status')->orWhereIn('video_status', ['none', 'uploading', 'failed']))
+                ->first();
+            if ($empty) {
+                $episode = $empty;
+            }
+        }
+
         $saved = DB::transaction(function () use ($drama, $episode, $data, $request, &$displaced) {
             $previousUrl = $episode->video_url;
             $previousGuid = $episode->bunny_video_id;
-            $fields = collect($data)->only(['number', 'title', 'video_url', 'thumbnail_url', 'duration_seconds', 'orientation'])->all();
+            $fields = collect($data)->only(['number', 'title', 'description', 'video_url', 'thumbnail_url', 'duration_seconds', 'orientation'])->all();
             foreach (['video_url', 'thumbnail_url'] as $key) {
                 if (array_key_exists($key, $fields)) {
                     $fields[$key] = $this->bunny->unsignUrl($fields[$key]);

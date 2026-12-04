@@ -449,6 +449,7 @@
   "playOpening": "Tunafungua Google Play…",
   "playSuccess": "Malipo yamefanikiwa. Kifurushi chako kiko hai, furahia Afriva!",
   "playPending": "Malipo yako yanashughulikiwa na Google Play. Kifurushi kitaanza mara yakithibitishwa.",
+  "vipPlayComingSoon": "Malipo ndani ya app yanakuja hivi karibuni. Sehemu za mwanzo za kila tamthilia ni bure kutazama.",
   "playUnavailable": "Kifurushi hiki hakipatikani Google Play kwa sasa. Tafadhali jaribu tena baadaye.",
   "playFailed": "Malipo hayakufanikiwa. Hujakatwa pesa; tafadhali jaribu tena.",
   "settingsAccount": "Akaunti",
@@ -457,5 +458,17 @@
   "deleteAccountConfirmTitle": "Futa akaunti yako?",
   "deleteAccountConfirmBody": "Hii itafuta kabisa akaunti yako ya Afriva: jina, barua pepe au simu, Orodha Yangu, historia ya kutazama, sarafu na njia za malipo zilizohifadhiwa. VIP na vifurushi vilivyo hai vitapotea. Huwezi kurudisha.",
   "deleteAccountConfirm": "Futa",
-  "deleteAccountDone": "Akaunti yako imefutwa."
+  "deleteAccountDone": "Akaunti yako imefutwa.",
+  "aboutThisDrama": "Kuhusu tamthilia hii",
+  "showMore": "Onyesha zaidi",
+  "adUnlockWatch": "Tazama tangazo ufungue Sehemu ya {number}",
+  "adUnlockHint": "Bure · zimebaki {count} leo",
+  "adNoFill": "Hakuna tangazo kwa sasa, jaribu tena baadaye",
+  "adNotFinished": "Tazama tangazo lote ili kufungua sehemu hii.",
+  "adConfirmFailed": "Hatukuweza kuthibitisha tangazo bado, jaribu tena baada ya muda mfupi",
+  "adLimitReached": "Umetumia nafasi zote za leo za kufungua kwa tangazo. Rudi kesho.",
+  "adUnlockUnavailable": "Kufungua kwa tangazo hakupatikani kwa sasa.",
+  "adBadge": "Tangazo",
+  "adSkip": "Ruka tangazo",
+  "adSkipIn": "Ruka baada ya {seconds}"
 }

@@ -11,7 +11,9 @@ import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../models/drama.dart';
 import '../../models/episode.dart';
+import '../../services/ads_service.dart';
 import '../../services/catalog_service.dart';
+import '../../state/auth_state.dart';
 import '../../state/settings_state.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/favorite_button.dart';
@@ -45,6 +47,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     _load();
+    // Ads SDK start (only when configured), in the background.
+    context.read<AdsService?>()?.warmUpSdk();
   }
 
   @override
@@ -92,6 +96,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  /// Sparse interstitials between episodes (paced by [AdsService]; never for VIP).
+  void _onEpisodeSwitch(Episode target) {
+    final ads = context.read<AdsService?>();
+    if (ads == null) return;
+    ads.onEpisodeSwitch(
+      vip: context.read<AuthState>().isVip,
+      targetLocked: target.isLocked,
+    );
+  }
+
   Future<void> _openEpisodes() async {
     final d = _detail;
     if (d == null) return;
@@ -132,10 +146,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 : PageView.builder(
                     controller: _pc,
                     scrollDirection: Axis.vertical,
+                    // Keeps the next page built so its video preloads (see EpisodePage.preload).
+                    allowImplicitScrolling: true,
                     itemCount: d.episodes.length,
                     onPageChanged: (i) {
                       Haptics.light();
+                      final moved = i != _index;
                       setState(() => _index = i);
+                      if (moved) _onEpisodeSwitch(d.episodes[i]);
                     },
                     itemBuilder: (context, i) {
                       final ep = d.episodes[i];
@@ -144,6 +162,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         drama: d.drama,
                         episode: ep,
                         active: i == _index,
+                        preload: i == _index + 1,
                         onEnded: _onEnded,
                         overlayBuilder: (context, controller, variants) => _Overlay(
                           drama: d.drama,

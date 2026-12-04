@@ -1,19 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LoadError, str } from "@/components/admin/helpers";
+import { RejectDramaModal, approveDrama } from "@/components/admin/DramaReview";
+import { LoadError } from "@/components/admin/helpers";
+import { DramaStatusPill, REVIEWS_CHANGED } from "@/components/portal/DramaStatus";
 import { DataTable, PageHeader, Pagination, SearchBox, Thumb, Toolbar } from "@/components/portal/Kit";
 import { Button } from "@/components/ui/Button";
-import { StatusPill } from "@/components/ui/Feedback";
+import { RichTextEditor } from "@/components/portal/RichTextEditor";
+import { EmptyState } from "@/components/ui/Feedback";
 import { Field, Input, Select, Textarea, Toggle } from "@/components/ui/Form";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmModal, Modal } from "@/components/ui/Modal";
-import { useT } from "@/i18n/client";
+import { useLocale, useT } from "@/i18n/client";
 import { fmt, plural } from "@/i18n/format";
-import { api, asArray, errorMessage } from "@/lib/api";
-import { cn, formatCompact } from "@/lib/format";
+import { api, asArray, errorMessage, normalizePage } from "@/lib/api";
+import { cn, formatCompact, formatDate } from "@/lib/format";
 import { useApi, useDebounced, useList } from "@/lib/hooks";
 import { siteUrl } from "@/lib/portals";
 import type { Category, Company, Drama } from "@/lib/types";
@@ -21,6 +25,7 @@ import type { Category, Company, Drama } from "@/lib/types";
 interface Form {
   title: string;
   synopsis: string;
+  description: string;
   poster_url: string;
   backdrop_url: string;
   free_episodes: string;
@@ -30,20 +35,44 @@ interface Form {
 }
 
 export default function AdminDramasPage() {
-  const { admin, common } = useT();
+  const { admin, common, portal } = useT();
   const tr = admin.dramas;
   const col = admin.cols;
+  const locale = useLocale();
   const [search, setSearch] = useState("");
+  // `?tab=pending` opens the review queue (linked from the dashboard and nav badge).
+  const [tab, setTab] = useState<"all" | "pending">(useSearchParams().get("tab") === "pending" ? "pending" : "all");
   const [status, setStatus] = useState("");
   const [company, setCompany] = useState("");
   const [page, setPage] = useState(1);
   const q = useDebounced(search);
   const { items, meta, loading, error, reload, setItems } = useList<Drama>("/admin/dramas", {
     q,
-    status,
+    status: tab === "pending" ? "pending" : status,
     company_id: company,
     page,
   });
+  // Size of the review queue, for the tab badge.
+  const queue = useApi<unknown>("/admin/dramas", { status: "pending", per_page: 1 });
+  const pendingCount = queue.meta?.total ?? normalizePage({ data: queue.data }).meta.total;
+  const reloadQueue = queue.reload;
+  useEffect(() => {
+    window.addEventListener(REVIEWS_CHANGED, reloadQueue);
+    return () => window.removeEventListener(REVIEWS_CHANGED, reloadQueue);
+  }, [reloadQueue]);
+  const [rejecting, setRejecting] = useState<Drama | null>(null);
+  const [approving, setApproving] = useState<number | null>(null);
+
+  /** After a review decision: drop it from the queue tab, update it in the full list. */
+  const applyReview = (d: Drama) =>
+    setItems((list) => (tab === "pending" ? list.filter((x) => x.id !== d.id) : list.map((x) => (x.id === d.id ? d : x))));
+
+  const approve = async (d: Drama) => {
+    setApproving(d.id);
+    const updated = await approveDrama(d, tr.approved);
+    setApproving(null);
+    if (updated) applyReview(updated);
+  };
   const companies = useApi<unknown>("/admin/companies", { per_page: 100 });
   const categories = useApi<unknown>("/admin/categories");
   const companyList = asArray<Company>(companies.data);
@@ -67,20 +96,6 @@ export default function AdminDramasPage() {
     }
   };
 
-  const openEdit = (d: Drama) => {
-    setEditing(d);
-    setForm({
-      title: d.title,
-      synopsis: str(d.synopsis),
-      poster_url: str(d.poster_url),
-      backdrop_url: str(d.backdrop_url),
-      free_episodes: str(d.free_episodes),
-      coins_per_episode: str(d.coins_per_episode),
-      badge: d.badge ?? "",
-      category_ids: (d.categories ?? []).map((c) => c.id),
-    });
-  };
-
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || !form) return;
@@ -88,6 +103,7 @@ export default function AdminDramasPage() {
     const body = {
       title: form.title,
       synopsis: form.synopsis,
+      description: form.description.trim() ? form.description : null,
       poster_url: form.poster_url,
       backdrop_url: form.backdrop_url,
       free_episodes: Number(form.free_episodes || 0),
@@ -131,7 +147,40 @@ export default function AdminDramasPage() {
 
   return (
     <>
-      <PageHeader title={tr.title} description={tr.description} />
+      <PageHeader
+        title={tr.title}
+        description={tr.description}
+        actions={
+          <Button href="/admin/dramas/new" size="sm">
+            <Icon name="plus" size={16} /> {admin.dramaForm.newTitle}
+          </Button>
+        }
+      />
+      <div className="mb-4 flex gap-1 rounded-xl bg-surface-2 p-1 text-sm font-semibold sm:w-fit" role="tablist">
+        {(["all", "pending"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => {
+              setTab(k);
+              setPage(1);
+            }}
+            className={cn(
+              "inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 transition sm:flex-none",
+              tab === k ? "bg-surface text-text shadow" : "text-text-dim hover:text-text",
+            )}
+          >
+            {k === "all" ? tr.allTab : tr.pendingTab}
+            {k === "pending" && pendingCount > 0 && (
+              <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-bold leading-5 text-white">
+                {pendingCount}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
       <Toolbar>
         <SearchBox
           value={search}
@@ -141,8 +190,9 @@ export default function AdminDramasPage() {
           }}
           placeholder={tr.search}
         />
+        {tab === "all" && (
         <Select
-          className="sm:w-40"
+          className="sm:w-44"
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
@@ -151,9 +201,13 @@ export default function AdminDramasPage() {
           aria-label={admin.filterStatus}
         >
           <option value="">{admin.allStatuses}</option>
-          <option value="published">{common.status.published}</option>
-          <option value="draft">{common.status.draft}</option>
+          {(["pending", "published", "draft", "rejected"] as const).map((st) => (
+            <option key={st} value={st}>
+              {portal.review.status[st]}
+            </option>
+          ))}
         </Select>
+        )}
         <Select
           className="sm:w-52"
           value={company}
@@ -180,6 +234,7 @@ export default function AdminDramasPage() {
             loading={loading}
             rows={items}
             rowKey={(d) => d.id}
+            empty={tab === "pending" ? <EmptyState className="border-0 bg-transparent" icon="check" title={tr.queueEmpty} description={tr.queueEmptyHint} /> : undefined}
             columns={[
               {
                 key: "title",
@@ -228,13 +283,39 @@ export default function AdminDramasPage() {
                   />
                 ),
               },
-              { key: "status", header: col.status, render: (d) => <StatusPill status={d.status ?? "published"} /> },
+              {
+                key: "status",
+                header: col.status,
+                render: (d) => (
+                  <div className="max-w-[220px]">
+                    <DramaStatusPill status={d.status ?? "published"} />
+                    {d.status === "pending" && d.submitted_at && (
+                      <p className="mt-1 text-[11px] text-text-dim">{fmt(tr.submittedOn, { date: formatDate(d.submitted_at, false, locale) })}</p>
+                    )}
+                    {d.status === "rejected" && d.review_note && (
+                      <p className="mt-1 line-clamp-2 text-[11px] text-danger" title={d.review_note}>
+                        {d.review_note}
+                      </p>
+                    )}
+                  </div>
+                ),
+              },
               {
                 key: "actions",
                 header: "",
                 className: "text-right",
                 render: (d) => (
                   <div className="flex justify-end gap-1">
+                    {d.status === "pending" ? (
+                      <>
+                        <Button size="sm" loading={approving === d.id} onClick={() => approve(d)}>
+                          <Icon name="check" size={14} /> {tr.approve}
+                        </Button>
+                        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setRejecting(d)}>
+                          {tr.reject}
+                        </Button>
+                      </>
+                    ) : (
                     <Button
                       size="sm"
                       variant={d.status === "published" ? "ghost" : "secondary"}
@@ -248,10 +329,19 @@ export default function AdminDramasPage() {
                     >
                       {d.status === "published" ? admin.unpublish : admin.publish}
                     </Button>
-                    <Button size="sm" variant="ghost" href={`/admin/dramas/${d.id}/episodes`}>
-                      {col.episodes}
+                    )}
+                    <Button size="sm" variant="primary" href={`/admin/dramas/${d.id}/episodes`}>
+                      {d.status === "pending" ? (
+                        <>
+                          <Icon name="play" size={13} /> {tr.reviewEpisodes}
+                        </>
+                      ) : (
+                        <>
+                          <Icon name="upload" size={13} /> {admin.episodesAndVideos}
+                        </>
+                      )}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => openEdit(d)}>
+                    <Button size="sm" variant="ghost" href={`/admin/dramas/${d.id}`}>
                       {common.actions.edit}
                     </Button>
                     <button
@@ -278,6 +368,15 @@ export default function AdminDramasPage() {
             </Field>
             <Field label={tr.synopsis} className="sm:col-span-2">
               <Textarea value={form.synopsis} onChange={set("synopsis")} rows={4} />
+            </Field>
+            <Field label={tr.descriptionField} htmlFor="admin-description" className="sm:col-span-2">
+              <RichTextEditor
+                id="admin-description"
+                value={form.description}
+                onChange={(v) => setForm((f) => (f ? { ...f, description: v } : f))}
+                maxLength={50000}
+                minRows={6}
+              />
             </Field>
             <Field label={tr.poster}>
               <Input type="url" value={form.poster_url} onChange={set("poster_url")} />
@@ -340,6 +439,15 @@ export default function AdminDramasPage() {
           </form>
         )}
       </Modal>
+
+      <RejectDramaModal
+        drama={rejecting}
+        onClose={() => setRejecting(null)}
+        onRejected={(d) => {
+          setRejecting(null);
+          applyReview(d);
+        }}
+      />
 
       <ConfirmModal
         open={!!deleting}

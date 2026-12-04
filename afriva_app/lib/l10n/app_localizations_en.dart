@@ -1636,6 +1636,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your payment is being processed by Google Play. Your plan will start as soon as it is confirmed.';
 
   @override
+  String get vipPlayComingSoon =>
+      'In-app payments are coming soon. The first episodes of every drama are free to watch.';
+
+  @override
   String get playUnavailable =>
       'This plan isn\'t available on Google Play right now. Please try again later.';
 
@@ -1665,4 +1669,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountDone => 'Your account has been deleted.';
+
+  @override
+  String get aboutThisDrama => 'About this drama';
+
+  @override
+  String get showMore => 'Show more';
+
+  @override
+  String adUnlockWatch(int number) {
+    return 'Watch an ad to unlock Episode $number';
+  }
+
+  @override
+  String adUnlockHint(int count) {
+    return 'Free · $count left today';
+  }
+
+  @override
+  String get adNoFill => 'No ad available right now, try again later';
+
+  @override
+  String get adNotFinished => 'Watch the whole ad to unlock the episode.';
+
+  @override
+  String get adConfirmFailed =>
+      'We couldn\'t confirm the ad yet, try again in a moment';
+
+  @override
+  String get adLimitReached =>
+      'You\'ve used today\'s free ad unlocks. Come back tomorrow.';
+
+  @override
+  String get adUnlockUnavailable =>
+      'Unlocking with ads isn\'t available right now.';
+
+  @override
+  String get adBadge => 'Ad';
+
+  @override
+  String get adSkip => 'Skip ad';
+
+  @override
+  String adSkipIn(int seconds) {
+    return 'Skip in $seconds';
+  }
 }

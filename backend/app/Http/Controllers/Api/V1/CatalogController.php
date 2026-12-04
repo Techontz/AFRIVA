@@ -149,6 +149,12 @@ class CatalogController extends Controller
                 'tiktok' => (string) Setting::get('social_tiktok'),
                 'instagram' => (string) Setting::get('social_instagram'),
             ],
+            'contact' => [
+                'email' => (string) Setting::get('support_email'),
+                'phone' => (string) Setting::get('contact_phone'),
+                'whatsapp' => (string) Setting::get('contact_whatsapp'),
+                'address' => (string) Setting::get('contact_address'),
+            ],
         ]));
     }
 
@@ -273,7 +279,7 @@ class CatalogController extends Controller
         // are per viewer and are applied after the cache read.
         $page = CatalogCache::remember('drama:'.md5($slug), function () use ($slug) {
             $drama = $this->base()->where('slug', $slug)->firstOrFail();
-            $episodes = $drama->episodes()->get();
+            $episodes = $drama->episodes()->live()->get();
             $episodes->each->setRelation('drama', $drama);
 
             $catIds = $drama->categories->pluck('id');
@@ -286,7 +292,7 @@ class CatalogController extends Controller
             }
 
             return [
-                'drama' => $this->toArrays([$drama])[0],
+                'drama' => array_merge($this->toArrays([$drama])[0], ['description' => $drama->description]),
                 'episodes' => json_decode(json_encode(EpisodeResource::collection($episodes)->resolve()), true),
                 'related' => $this->toArrays($related),
             ];
@@ -308,8 +314,8 @@ class CatalogController extends Controller
         $limit = $this->perPage(20, 50);
         $page = max(1, (int) $request->query('page', 1));
 
-        $dramas = $this->base()->with(['episodes' => fn ($q) => $q->where('number', 1)])
-            ->whereHas('episodes', fn ($q) => $q->where('number', 1))
+        $dramas = $this->base()->with(['episodes' => fn ($q) => $q->live()->where('number', 1)])
+            ->whereHas('episodes', fn ($q) => $q->live()->where('number', 1))
             ->orderByDesc('views')->get();
 
         // Stable shuffle per day so pagination is consistent; seed param allows a client-side reshuffle.

@@ -54,14 +54,23 @@ export interface Drama {
   tags: string[];
   company: CompanyRef | null;
   is_favorite: boolean;
+  /** Long write-up in the RichText Markdown subset (detail, admin and studio payloads). */
+  description?: string | null;
   // Present on admin/studio payloads
-  status?: "draft" | "published";
+  status?: DramaStatus;
+  /** Why Afriva rejected the drama (status "rejected"). */
+  review_note?: string | null;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
   is_featured?: boolean;
   language?: string | null;
   release_date?: string | null;
   created_at?: string;
   earnings?: number;
 }
+
+/** pending = submitted by a studio and waiting for Afriva's review. */
+export type DramaStatus = "draft" | "pending" | "published" | "rejected";
 
 export type EpisodeOrientation = "portrait" | "landscape";
 
@@ -73,8 +82,12 @@ export interface Episode {
   /** portrait = vertical 9:16 (default), landscape = horizontal 16:9. */
   orientation?: EpisodeOrientation;
   thumbnail_url: string | null;
+  /** Optional write-up in the RichText Markdown subset. */
+  description?: string | null;
   is_free: boolean;
   is_unlocked: boolean;
+  /** False while the episode is still in production (no video uploaded yet). */
+  has_video?: boolean;
   // admin/studio only
   video_url?: string | null;
   views?: number;
@@ -83,6 +96,9 @@ export interface Episode {
   // Signed CDN URLs for previews; video_url/thumbnail_url stay raw for editing.
   playback_url?: string | null;
   thumbnail_preview_url?: string | null;
+  /** Studio uploads wait for admin approval before viewers see them. */
+  review_status?: "approved" | "pending" | "rejected";
+  review_note?: string | null;
 }
 
 /** Hosted-video pipeline state (Bunny Stream) on studio/admin episodes. */
@@ -294,6 +310,26 @@ export interface Earning {
 export interface ChartPoint {
   date: string;
   value: number;
+}
+
+/** Public `GET /ads/config` (AdMob fields are for the app and ignored on the web). */
+export interface AdsConfig {
+  enabled: boolean;
+  adsense?: { client?: string; slots?: { banner?: string; article?: string } } | null;
+  /** Video pre-roll before every episode on the website player. */
+  vast?: { enabled?: boolean; tag_url?: string; skip_after?: number } | null;
+  /** Network behind the two website ad slots, plus the Adsterra codes the admin pasted. */
+  web?: { network?: "adsense" | "adsterra"; adsterra?: { banner?: string; native?: string } | null } | null;
+  ads_txt?: string;
+  app_ads_txt?: string;
+  [key: string]: unknown;
+}
+
+export interface SiteContact {
+  email?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
+  address?: string | null;
 }
 
 export type Settings = Record<string, string | number | boolean | null>;

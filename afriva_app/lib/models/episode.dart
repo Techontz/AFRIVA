@@ -12,6 +12,8 @@ class Episode {
     this.isUnlocked = false,
     this.videoUrl,
     this.orientation = 'portrait',
+    this.description = '',
+    this.hasVideo = true,
   });
 
   final int id;
@@ -28,6 +30,12 @@ class Episode {
   /// `portrait` (vertical 9:16, default) or `landscape` (16:9).
   final String orientation;
 
+  /// Optional long write-up (tiny Markdown subset, see RichDescription). '' when absent.
+  final String description;
+
+  /// False while the episode is still in production (no video uploaded yet).
+  final bool hasVideo;
+
   bool get isLandscape => orientation == 'landscape';
 
   bool get isLocked => !isFree && !isUnlocked;
@@ -42,6 +50,8 @@ class Episode {
         isUnlocked: isUnlocked ?? this.isUnlocked,
         videoUrl: videoUrl ?? this.videoUrl,
         orientation: orientation,
+        description: description,
+        hasVideo: hasVideo,
       );
 
   factory Episode.fromJson(Json j) => Episode(
@@ -54,6 +64,8 @@ class Episode {
         isUnlocked: asBool(j['is_unlocked']),
         videoUrl: asStringOrNull(j['video_url']),
         orientation: asString(j['orientation']).toLowerCase() == 'landscape' ? 'landscape' : 'portrait',
+        description: asString(j['description']).trim(),
+        hasVideo: j['has_video'] == null || asBool(j['has_video']),
       );
 }
 
@@ -90,6 +102,7 @@ class UnlockInfo {
     this.episodesRemaining = 0,
     this.requiresLogin = false,
     this.message = '',
+    this.adUnlock = AdUnlockInfo.unavailable,
   });
 
   final int coinsRequired;
@@ -98,6 +111,9 @@ class UnlockInfo {
   final int episodesRemaining;
   final bool requiresLogin;
   final String message;
+
+  /// Rewarded-ad unlock availability (`unlock.ad_unlock`).
+  final AdUnlockInfo adUnlock;
 
   bool get hasEnoughCoins => userCoins >= coinsRequired && coinsRequired > 0;
 
@@ -108,5 +124,26 @@ class UnlockInfo {
         episodesRemaining: asInt(j['episodes_remaining']),
         requiresLogin: asBool(j['requires_login']),
         message: message ?? L10n.current.errorEpisodeLocked,
+        adUnlock: AdUnlockInfo.fromJson(asMapOrNull(j['ad_unlock'])),
       );
+}
+
+/// `unlock.ad_unlock`: whether "watch an ad to unlock" is offered. Not
+/// available for guests, when ads are off or once today's cap is used up.
+class AdUnlockInfo {
+  const AdUnlockInfo({this.available = false, this.remainingToday = 0, this.perDay = 0});
+
+  static const unavailable = AdUnlockInfo();
+
+  final bool available;
+  final int remainingToday;
+  final int perDay;
+
+  factory AdUnlockInfo.fromJson(Json? j) => j == null
+      ? unavailable
+      : AdUnlockInfo(
+          available: asBool(j['available']),
+          remainingToday: asInt(j['remaining_today']),
+          perDay: asInt(j['per_day']),
+        );
 }

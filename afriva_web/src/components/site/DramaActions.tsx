@@ -13,6 +13,7 @@ import { buttonClass } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import Link from "next/link";
 import { EpisodeGrid } from "./EpisodeGrid";
+import { ProductionScene } from "./ProductionScene";
 
 interface Personal {
   drama: DramaDetail;
@@ -117,11 +118,23 @@ export function DramaButtons() {
   );
 }
 
-export function DramaEpisodes() {
+/** `ad`: the native ad slot, shown inside the list (see EpisodeGrid). */
+export function DramaEpisodes({ ad }: { ad?: React.ReactNode }) {
   const { drama, episodes } = usePersonal();
   const t = useT().site.drama;
+  // No episodes yet, or none with a video: the series is still being made.
+  const inProduction = episodes.length === 0 || episodes.every((e) => e.has_video === false);
   return (
     <section id="episodes" className="scroll-mt-24">
+      {inProduction && (
+        <div className="mb-6 flex flex-col items-center gap-3 rounded-2xl border border-border bg-surface px-6 py-8 text-center sm:flex-row sm:gap-6 sm:text-left">
+          <ProductionScene className="w-[200px] shrink-0" />
+          <div>
+            <p className="text-lg font-bold">{t.inProductionTitle}</p>
+            <p className="mt-1 max-w-md text-sm text-text-muted">{t.inProductionHint}</p>
+          </div>
+        </div>
+      )}
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-xl font-bold tracking-tight lg:text-2xl">
           {t.episodes} <span className="ml-1 text-base font-medium text-text-dim">{drama.total_episodes}</span>
@@ -130,7 +143,7 @@ export function DramaEpisodes() {
           {fmt(t.freeInfo, { free: drama.free_episodes, coins: drama.coins_per_episode })}
         </p>
       </div>
-      <EpisodeGrid slug={drama.slug} episodes={episodes} />
+      {episodes.length > 0 && <EpisodeGrid slug={drama.slug} episodes={episodes} ad={ad} />}
     </section>
   );
 }

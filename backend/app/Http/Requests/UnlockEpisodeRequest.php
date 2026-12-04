@@ -15,7 +15,7 @@ class UnlockEpisodeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'method' => ['required', Rule::in(['coins', 'episode_pack'])],
+            'method' => ['required', Rule::in(['coins', 'episode_pack', 'ad'])],
         ];
     }
 }

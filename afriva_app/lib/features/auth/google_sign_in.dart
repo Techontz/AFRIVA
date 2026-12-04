@@ -71,8 +71,9 @@ class _GoogleAuthSectionState extends State<GoogleAuthSection> {
     } on GoogleAuthException catch (e) {
       Haptics.medium();
       if (mounted) {
-        widget.onError(
-            e.reason == GoogleAuthFailure.unavailable ? l.googleSignInUnavailable : l.googleSignInFailed);
+        final base = e.reason == GoogleAuthFailure.unavailable ? l.googleSignInUnavailable : l.googleSignInFailed;
+        // Show Google's own reason too, so a failing setup can be diagnosed from a screenshot.
+        widget.onError(e.detail == null || e.detail!.isEmpty ? base : '$base\n(${e.detail})');
       }
     } on FacebookAuthException catch (e) {
       Haptics.medium();

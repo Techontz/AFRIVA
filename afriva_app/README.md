@@ -62,15 +62,24 @@ release builds are signed with the debug key (local testing only, the Play
 Console rejects them).
 
 ```bash
-# Production
-flutter build appbundle --release \
-  --dart-define=API_URL=https://api.afriva.co.tz/api/v1
+# Production (Google Play): copy release.env.example to release.env, fill it in, then
+scripts/build_play.sh
 # -> build/app/outputs/bundle/release/app-release.aab
+# The script refuses to build without the Google Sign-In / AdMob ids. A bundle built with
+# only API_URL hides "Continue with Google" and uses mobile money instead of Play Billing.
 
 # Staging (install directly on test phones)
 flutter build apk --release \
   --dart-define=API_URL=https://staging-api.afriva.co.tz/api/v1
 ```
+
+**Google Sign-In on Play Store installs.** Google Play re-signs the app with its own
+*app signing key*, so sign-in that works on a locally built APK can fail for people who
+download from Play. In the Google Cloud project that owns `GOOGLE_SERVER_CLIENT_ID`, create
+OAuth clients of type **Android** for package `com.afriva.afriva_app` with **each** SHA-1:
+the Play app signing key (Play Console > Test and release > App integrity > App signing),
+the upload key, and the debug key for local runs. Put the **Web** client id (not an Android
+one) in `GOOGLE_SERVER_CLIENT_ID` and in the API's `GOOGLE_CLIENT_IDS`.
 
 ### iOS (App Store / TestFlight)
 

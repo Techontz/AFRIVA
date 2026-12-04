@@ -25,6 +25,7 @@ class StudioEpisodeResource extends JsonResource
             'drama_id' => $this->drama_id,
             'number' => (int) $this->number,
             'title' => $this->title,
+            'description' => $this->description,
             'duration_seconds' => (int) $this->duration_seconds,
             'orientation' => $this->orientation ?? 'portrait',
             'thumbnail_url' => $this->thumbnail_url,
@@ -36,6 +37,10 @@ class StudioEpisodeResource extends JsonResource
             'is_free' => $this->isFree(),
             'is_free_override' => $this->getAttributes()['is_free'] ?? null,
             'views' => (int) $this->views,
+            'review_status' => $this->review_status ?? 'approved',
+            'review_note' => $this->review_note,
+            'submitted_at' => $this->submitted_at?->toIso8601String(),
+            'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

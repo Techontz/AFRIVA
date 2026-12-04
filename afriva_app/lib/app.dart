@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'core/api_client.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'l10n/l10n.dart';
+import 'services/ads_service.dart';
 import 'services/auth_service.dart';
 import 'services/catalog_service.dart';
 import 'services/commerce_service.dart';
@@ -32,6 +34,7 @@ class AfrivaApp extends StatefulWidget {
     this.initialLocation = '/splash',
     this.googleAuth,
     this.facebookAuth,
+    this.ads,
   });
 
   final ApiClient? api;
@@ -46,14 +49,19 @@ class AfrivaApp extends StatefulWidget {
   /// Facebook access token source; tests inject a fake.
   final FacebookAuth? facebookAuth;
 
+  /// AppLovin MAX ads + VAST pre-roll pacing; tests inject one with a fake platform.
+  final AdsService? ads;
+
   @override
   State<AfrivaApp> createState() => _AfrivaAppState();
 }
 
 class _AfrivaAppState extends State<AfrivaApp> {
+  Timer? _billingStart;
   late final ApiClient _api = widget.api ?? ApiClient();
   late final GoogleAuth _google = widget.googleAuth ?? PluginGoogleAuth();
   late final FacebookAuth _facebook = widget.facebookAuth ?? PluginFacebookAuth();
+  late final AdsService _ads = widget.ads ?? AdsService(_api);
   late final GoRouter _router = buildRouter(initialLocation: widget.initialLocation);
   late final ThemeData _light = () {
     AppTheme.init(useGoogleFonts: widget.useGoogleFonts);
@@ -93,21 +101,35 @@ class _AfrivaAppState extends State<AfrivaApp> {
         Provider(create: (_) => StudioService(_api)),
         Provider<GoogleAuth>.value(value: _google),
         Provider<FacebookAuth>.value(value: _facebook),
+        Provider<AdsService>.value(value: _ads),
         ChangeNotifierProvider(
-          create: (c) => AuthState(
-            api: _api,
-            service: c.read<AuthService>(),
-            storage: widget.tokenStorage ?? SecureTokenStorage(),
-          ),
+          create: (c) {
+            final auth = AuthState(
+              api: _api,
+              service: c.read<AuthService>(),
+              storage: widget.tokenStorage ?? SecureTokenStorage(),
+            );
+            // MAX user id = Afriva user id (the S2S reward callback's {USER_ID}).
+            auth.addListener(() => _ads.setUser(auth.user?.id));
+            return auth;
+          },
         ),
         ChangeNotifierProvider(create: (c) => FavoritesState(c.read<MeService>())),
         // Google Play Billing (Play Store build only); finishes purchases left from earlier sessions.
         Provider<PlayBilling>(
           lazy: false,
-          create: (c) => PlayBilling(c.read<CommerceService>())
-            ..onEntitlementChanged = (() => c.read<AuthState>().refresh())
-            ..start(),
-          dispose: (_, b) => b.dispose(),
+          create: (c) {
+            final billing = PlayBilling(c.read<CommerceService>())
+              ..onEntitlementChanged = (() => c.read<AuthState>().refresh());
+            // Off the launch path: the billing connection and the restore query
+            // start once the first screens are up.
+            _billingStart = Timer(const Duration(seconds: 3), billing.start);
+            return billing;
+          },
+          dispose: (_, b) {
+            _billingStart?.cancel();
+            b.dispose();
+          },
         ),
         ChangeNotifierProvider(create: (_) => widget.settings ?? (SettingsState()..load())),
       ],

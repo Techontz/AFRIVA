@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdController;
 use App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
@@ -38,6 +39,7 @@ Route::prefix('v1')->group(function () {
         Route::get('home', [CatalogController::class, 'home']);
         Route::get('categories', [CatalogController::class, 'categories']);
         Route::get('site-info', [CatalogController::class, 'siteInfo']);
+        Route::get('ads/config', [AdController::class, 'config']);
         Route::get('dramas', [CatalogController::class, 'dramas']);
         Route::get('dramas/rankings', [CatalogController::class, 'rankings']);
         Route::get('dramas/{slug}', [CatalogController::class, 'show']);
@@ -48,6 +50,10 @@ Route::prefix('v1')->group(function () {
     });
     Route::get('episodes/{id}/play', [EpisodeController::class, 'play'])->whereNumber('id');
     Route::post('episodes/{id}/view', [EpisodeController::class, 'view'])->whereNumber('id')->middleware('throttle:120,1');
+
+    // ---- AdMob rewarded-ad server-side verification (public; signed by Google) ----
+    Route::get('ads/admob/ssv', [AdController::class, 'admobSsv'])->middleware('throttle:600,1');
+    Route::get('ads/applovin/reward', [AdController::class, 'applovinReward'])->middleware('throttle:600,1');
 
     // ---- Payment provider webhooks (public) ----
     Route::post('payments/callback/{provider}', [PaymentController::class, 'callback']);
@@ -100,6 +106,11 @@ Route::prefix('v1')->group(function () {
             Route::get('dramas/{drama}', [Admin\DramaController::class, 'show'])->whereNumber('drama');
             Route::match(['put', 'patch'], 'dramas/{drama}', [Admin\DramaController::class, 'update'])->whereNumber('drama');
             Route::delete('dramas/{drama}', [Admin\DramaController::class, 'destroy'])->whereNumber('drama');
+            Route::post('dramas/{drama}/approve', [Admin\DramaController::class, 'approve'])->whereNumber('drama');
+            Route::post('dramas/{drama}/reject', [Admin\DramaController::class, 'reject'])->whereNumber('drama');
+            Route::get('episodes/review', [Admin\DramaController::class, 'episodeQueue']);
+            Route::post('dramas/{drama}/episodes/{episode}/approve', [Admin\DramaController::class, 'approveEpisode'])->whereNumber(['drama', 'episode']);
+            Route::post('dramas/{drama}/episodes/{episode}/reject', [Admin\DramaController::class, 'rejectEpisode'])->whereNumber(['drama', 'episode']);
             Route::get('dramas/{drama}/episodes', [Admin\DramaController::class, 'episodes'])->whereNumber('drama');
             Route::post('dramas/{drama}/episodes', [Admin\DramaController::class, 'storeEpisode'])->whereNumber('drama');
             Route::get('dramas/{drama}/episodes/{episode}', [Admin\DramaController::class, 'showEpisode'])->whereNumber(['drama', 'episode']);

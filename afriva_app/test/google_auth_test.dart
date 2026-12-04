@@ -264,7 +264,7 @@ void main() {
 
     final button = find.text('Continue with Facebook');
     expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('Continue with phone number'), findsOneWidget);
+    expect(find.text('Continue with phone number'), findsNothing);
     await tester.tap(button);
     await tester.pumpAndSettle();
 
@@ -275,23 +275,21 @@ void main() {
     expect(find.text('home'), findsOneWidget);
   });
 
-  testWidgets('Sign up with a phone number: no email and no verification code', (tester) async {
+  testWidgets('Sign up uses email and password only (no phone option)', (tester) async {
     _phone(tester);
     final h = _Harness({
       '/auth/register': (201, {
-        'data': {'token': '45|phone', 'user': _user},
+        'data': {'token': '45|email', 'user': _user},
       }),
       '/me/favorites': (200, {'data': []}),
     });
     await tester.pumpWidget(h.app(google: _FakeGoogle('g'), facebook: _FakeFacebook('f'), initial: '/register'));
     await tester.pumpAndSettle();
-    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Continue with phone number'), findsNothing);
 
-    await tester.tap(find.text('Continue with phone number'));
-    await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(3));
-    await tester.enterText(fields.at(0), '0712 345 678');
+    await tester.enterText(fields.at(0), 'asha@example.com');
     await tester.enterText(fields.at(1), 'Asha Juma');
     await tester.enterText(fields.at(2), 'secret1');
     await tester.ensureVisible(find.text('Create account'));
@@ -299,8 +297,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final req = h.adapter.requests.firstWhere((r) => r.path == '/auth/register');
-    expect(req.data['phone'], '0712 345 678');
-    expect(req.data['email'], isNull);
+    expect(req.data['email'], 'asha@example.com');
+    expect(req.data['phone'], isNull);
     expect(h.auth.isLoggedIn, isTrue);
     expect(find.text('home'), findsOneWidget);
   });

@@ -13,6 +13,7 @@ import {
   VideoUploadModal,
 } from "@/components/portal/EpisodeVideo";
 import { DataTable, PageHeader, Thumb } from "@/components/portal/Kit";
+import { EpisodeReviewBadge } from "@/components/portal/EpisodeReview";
 import { OrientationBadge } from "@/components/portal/Orientation";
 import { BulkAddModal, EpisodeModal } from "@/components/studio/EpisodeModals";
 import { Button } from "@/components/ui/Button";
@@ -32,6 +33,7 @@ export default function EpisodesManagerPage() {
   const t = s.episodes;
   const tc = useT().common;
   const tv = useT().portal.video;
+  const tReview = useT().portal.episodeReview;
   const drama = useApi<Drama>(`/studio/dramas/${id}`);
   const eps = useList<Episode>(`/studio/dramas/${id}/episodes`, { per_page: 500 });
   const episodes = useMemo(() => [...eps.items].sort((a, b) => a.number - b.number), [eps.items]);
@@ -208,6 +210,7 @@ export default function EpisodesManagerPage() {
               header: s.cols.video,
               render: (e) => <VideoStatusBadge episode={e} />,
             },
+            { key: "review", header: tReview.column, render: (e) => <EpisodeReviewBadge episode={e} /> },
             { key: "duration", header: s.cols.duration, render: (e) => (e.duration_seconds ? formatDuration(e.duration_seconds) : "-") },
             { key: "views", header: s.cols.views, render: (e) => formatNumber(e.views ?? 0) },
             {

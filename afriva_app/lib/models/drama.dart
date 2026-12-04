@@ -41,6 +41,7 @@ class Drama {
     required this.slug,
     required this.title,
     this.synopsis = '',
+    this.description = '',
     this.posterUrl = '',
     this.backdropUrl = '',
     this.totalEpisodes = 0,
@@ -58,6 +59,10 @@ class Drama {
   final String slug;
   final String title;
   final String synopsis;
+
+  /// Long multi-paragraph write-up (tiny Markdown subset, see RichDescription);
+  /// only sent by `GET /dramas/{slug}`. '' when absent.
+  final String description;
   final String posterUrl;
   final String backdropUrl;
   final int totalEpisodes;
@@ -85,6 +90,7 @@ class Drama {
         slug: slug,
         title: title,
         synopsis: synopsis,
+        description: description,
         posterUrl: posterUrl,
         backdropUrl: backdropUrl,
         totalEpisodes: totalEpisodes,
@@ -103,6 +109,7 @@ class Drama {
         slug: asString(j['slug']),
         title: asString(j['title']),
         synopsis: asString(j['synopsis']),
+        description: asString(j['description']).trim(),
         posterUrl: asString(j['poster_url']),
         backdropUrl: asString(j['backdrop_url']),
         totalEpisodes: asInt(j['total_episodes'] ?? j['episodes_count']),
